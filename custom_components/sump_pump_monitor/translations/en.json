@@ -8,28 +8,22 @@
           "name": "Pump name",
           "power_sensor": "Pump power sensor",
           "power_switch": "Power monitor switch (optional)",
-          "running_watts": "Running power threshold (W)",
-          "max_run_seconds": "Maximum continuous runtime (seconds)",
-          "high_power_percent": "High power threshold (%)",
-          "usage_window_hours": "Heavy usage window (hours)",
-          "heavy_cycling_percent": "Heavy cycling threshold (%)",
           "notification_target": "Notification target"
         },
         "data_description": {
-          "power_sensor": "Select the sensor that reports the pump's electrical power in watts.",
-          "power_switch": "Select the smart-plug switch entity if available. This lets the integration distinguish a switched-off monitor from an unavailable monitor.",
-          "high_power_percent": "Alert when the current cycle's average draw exceeds the historical baseline by this percentage.",
-          "usage_window_hours": "Rolling period used to evaluate heavy cycling.",
-          "heavy_cycling_percent": "Alert when current cycling exceeds the historical expected cycling rate by this percentage.",
-          "notification_target": "Select a notify entity, including a notification group helper."
+          "power_sensor": "The sensor that reports the pump's electrical power in watts.",
+          "power_switch": "The smart-plug switch entity, if available. This lets the integration tell a switched-off monitor from an unavailable one. Pump thresholds are set on the pump device's configuration entities.",
+          "notification_target": "A notify entity (including notification group helpers) or a notify action such as notify.mobile_app_yourphone for Companion App push notifications. Leave empty to disable notifications."
         }
       }
     },
     "abort": {
-      "already_configured": "Sump Pump Monitor is already configured."
+      "already_configured": "Sump Pump Monitor is already configured.",
+      "single_instance_allowed": "Sump Pump Monitor is already configured. Add more pumps from its options."
     },
     "error": {
-      "invalid_entity": "The selected entity is not valid."
+      "own_entity": "Choose an entity that is not provided by Sump Pump Monitor itself.",
+      "name_required": "Enter a name for the pump."
     }
   },
   "options": {
@@ -47,7 +41,7 @@
           "add_pump": "Configure another sump pump.",
           "edit_pump": "Change an existing pump's settings.",
           "remove_pump": "Remove a configured pump.",
-          "notification": "Choose the notify entity used for alerts.",
+          "notification": "Choose where alerts are sent.",
           "history": "Set how much completed cycle history is retained."
         }
       },
@@ -57,19 +51,11 @@
         "data": {
           "name": "Pump name",
           "power_sensor": "Pump power sensor",
-          "power_switch": "Power monitor switch (optional)",
-          "running_watts": "Running power threshold (W)",
-          "max_run_seconds": "Maximum continuous runtime (seconds)",
-          "high_power_percent": "High power threshold (%)",
-          "usage_window_hours": "Heavy usage window (hours)",
-          "heavy_cycling_percent": "Heavy cycling threshold (%)"
+          "power_switch": "Power monitor switch (optional)"
         },
         "data_description": {
-          "power_sensor": "The sensor that reports pump power in watts.",
-          "power_switch": "The smart-plug switch entity. Optional, but recommended when the monitor can be switched off.",
-          "high_power_percent": "Alert when current average cycle draw is this much higher than the historical baseline.",
-          "usage_window_hours": "Rolling period used to evaluate heavy cycling.",
-          "heavy_cycling_percent": "Alert when cycling exceeds the historical expected rate by this percentage."
+          "power_sensor": "The sensor that reports the pump's electrical power in watts.",
+          "power_switch": "The smart-plug switch entity, if available. This lets the integration tell a switched-off monitor from an unavailable one. Pump thresholds are set on the pump device's configuration entities."
         }
       },
       "edit_pump": {
@@ -80,16 +66,15 @@
       },
       "edit_pump_details": {
         "title": "Edit pump",
-        "description": "Update this pump's monitoring settings.",
+        "description": "Update this pump's name and monitored entities. Thresholds set on the pump device are kept.",
         "data": {
           "name": "Pump name",
           "power_sensor": "Pump power sensor",
-          "power_switch": "Power monitor switch (optional)",
-          "running_watts": "Running power threshold (W)",
-          "max_run_seconds": "Maximum continuous runtime (seconds)",
-          "high_power_percent": "High power threshold (%)",
-          "usage_window_hours": "Heavy usage window (hours)",
-          "heavy_cycling_percent": "Heavy cycling threshold (%)"
+          "power_switch": "Power monitor switch (optional)"
+        },
+        "data_description": {
+          "power_sensor": "The sensor that reports the pump's electrical power in watts.",
+          "power_switch": "The smart-plug switch entity, if available. This lets the integration tell a switched-off monitor from an unavailable one. Pump thresholds are set on the pump device's configuration entities."
         }
       },
       "remove_pump": {
@@ -100,12 +85,12 @@
       },
       "notification": {
         "title": "Notification settings",
-        "description": "Choose the notify entity used for Sump Pump Monitor alerts. Notification group helpers can be selected here.",
+        "description": "Choose where Sump Pump Monitor alerts are sent.",
         "data": {
           "notification_target": "Notification target"
         },
         "data_description": {
-          "notification_target": "Select a notify entity, including a notification group helper. Leave empty to disable notifications."
+          "notification_target": "A notify entity (including notification group helpers) or a notify action such as notify.mobile_app_yourphone for Companion App push notifications. Leave empty to disable notifications."
         }
       },
       "history": {
@@ -122,6 +107,10 @@
       "last_pump": "At least one pump must remain configured.",
       "pump_not_found": "The selected pump could not be found.",
       "edit_failed": "The pump could not be edited."
+    },
+    "error": {
+      "own_entity": "Choose an entity that is not provided by Sump Pump Monitor itself.",
+      "name_required": "Enter a name for the pump."
     }
   }
 }

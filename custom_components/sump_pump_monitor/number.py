@@ -16,6 +16,7 @@ from .const import (
     DEFAULT_USAGE_WINDOW_HOURS,
     DOMAIN,
 )
+from .entity import PumpEntity
 
 NUMBER_DEFINITIONS = (
     (CONF_RUNNING_WATTS, "Running Power Threshold", 1, 1000, 1, UnitOfPower.WATT, DEFAULT_RUNNING_WATTS),
@@ -29,37 +30,27 @@ NUMBER_DEFINITIONS = (
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinators = hass.data[DOMAIN][entry.entry_id]
     async_add_entities(
-        [
-            PumpConfigNumber(coordinator, key, name, minimum, maximum, step, unit, default)
-            for coordinator in coordinators.values()
-            for key, name, minimum, maximum, step, unit, default in NUMBER_DEFINITIONS
-        ]
+        PumpConfigNumber(coordinator, *definition)
+        for coordinator in coordinators.values()
+        for definition in NUMBER_DEFINITIONS
     )
 
 
-class PumpConfigNumber(NumberEntity):
+class PumpConfigNumber(PumpEntity, NumberEntity):
     _attr_entity_category = EntityCategory.CONFIG
     _attr_mode = NumberMode.BOX
 
     def __init__(self, coordinator, key, name, minimum, maximum, step, unit, default):
-        self.coordinator = coordinator
+        super().__init__(coordinator, f"config_{key}", name)
         self.key = key
         self.default = default
-        self._attr_unique_id = f"{coordinator.pump_id}_config_{key}"
-        self._attr_name = name
         self._attr_native_min_value = minimum
         self._attr_native_max_value = maximum
         self._attr_native_step = step
         self._attr_native_unit_of_measurement = unit
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, coordinator.pump_id)},
-            "name": coordinator.name,
-            "manufacturer": "Sump Pump Monitor",
-            "model": "Sump Pump",
-        }
 
     @property
-    def native_value(self):
+    def native_value(self) -> float:
         return float(self.coordinator.data.get(self.key, self.default))
 
     async def async_set_native_value(self, value: float) -> None:

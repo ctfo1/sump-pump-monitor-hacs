@@ -3,10 +3,12 @@ from __future__ import annotations
 import logging
 
 from homeassistant.components.switch import SwitchEntity
-from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.exceptions import HomeAssistantError
 
 from .const import CONF_POWER_SWITCH, DOMAIN
+from .entity import PumpEntity
+from .util import own_entity_ids
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -23,23 +25,13 @@ async def async_setup_entry(hass, entry, async_add_entities):
     )
 
 
-class PowerMonitorControlSwitch(SwitchEntity):
+class PowerMonitorControlSwitch(PumpEntity, SwitchEntity):
     """Expose the configured smart-plug switch as a control on the pump device."""
 
-    _attr_should_poll = False
     _attr_icon = "mdi:power"
 
     def __init__(self, coordinator):
-        self.coordinator = coordinator
-        self._attr_unique_id = f"{coordinator.pump_id}_power_monitor_control"
-        self._attr_name = "Power Monitor Control"
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, coordinator.pump_id)},
-            "name": coordinator.name,
-            "manufacturer": "Sump Pump Monitor",
-            "model": "Sump Pump",
-        }
-        self._remove_update_listener = None
+        super().__init__(coordinator, "power_monitor_control", "Power Monitor Control")
 
     @property
     def available(self) -> bool:
@@ -62,20 +54,6 @@ class PowerMonitorControlSwitch(SwitchEntity):
             return None
         return state.state == STATE_ON
 
-    async def async_added_to_hass(self) -> None:
-        """Subscribe to coordinator updates so the toggle mirrors the real switch."""
-        await super().async_added_to_hass()
-        self._remove_update_listener = self.coordinator.add_update_listener(
-            self.async_write_ha_state
-        )
-
-    async def async_will_remove_from_hass(self) -> None:
-        """Remove the coordinator update listener."""
-        if self._remove_update_listener:
-            self._remove_update_listener()
-            self._remove_update_listener = None
-        await super().async_will_remove_from_hass()
-
     async def async_turn_on(self, **kwargs) -> None:
         await self._async_set_switch("turn_on")
 
@@ -87,6 +65,10 @@ class PowerMonitorControlSwitch(SwitchEntity):
         entity_id = self.coordinator.power_switch
         if not entity_id:
             return
+        if entity_id in own_entity_ids(self.hass):
+            raise HomeAssistantError(
+                f"{entity_id} is provided by Sump Pump Monitor and cannot be controlled by it"
+            )
         try:
             await self.hass.services.async_call(
                 "switch",
@@ -94,10 +76,13 @@ class PowerMonitorControlSwitch(SwitchEntity):
                 {"entity_id": entity_id},
                 blocking=True,
             )
-        except HomeAssistantError:
-            _LOGGER.exception(
+        except HomeAssistantError as err:
+            _LOGGER.error(
                 "Unable to %s configured power monitor switch %s for %s",
                 service,
                 entity_id,
                 self.coordinator.name,
             )
+            raise HomeAssistantError(
+                f"Unable to {service.replace('_', ' ')} {entity_id}: {err}"
+            ) from err

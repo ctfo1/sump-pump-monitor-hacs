@@ -1,58 +1,160 @@
 # Sump Pump Monitor
 
-A Home Assistant custom integration for monitoring one or more sump pumps using existing Home Assistant power-monitor entities. Each configured pump is represented as a Home Assistant device.
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz/docs/faq/custom_repositories)
+[![Validate](https://github.com/ctfo1/sump-pump-monitor-hacs/actions/workflows/validate.yml/badge.svg)](https://github.com/ctfo1/sump-pump-monitor-hacs/actions/workflows/validate.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-## Monitoring
+A Home Assistant custom integration that monitors one or more sump pumps through the power sensor of the smart plug they are connected to. It tracks every pump cycle, keeps a persistent cycle history, and sends alerts when a pump runs too long, cycles more than usual, draws more power than usual, or when the power monitor itself goes offline or is switched off.
 
-The integration monitors:
+Each pump appears as a Home Assistant device.
 
-- **Power monitor unavailable** — the selected power sensor is unknown or unavailable. A fixed one-minute grace period is used before an alert is sent; monitoring resumes when the sensor returns.
-- **Power monitor switched off** — the optional smart-plug switch is explicitly off. An alert is sent once on an on-to-off transition, and is rearmed when the switch returns on. The alert latch is persisted so Home Assistant restarts do not repeat the same alert.
-- **Pump running too long** — continuous runtime exceeds the configured maximum.
-- **High power draw** — the current run's average draw exceeds the historical average of up to the 20 most recent completed cycles by the configured percentage.
-- **Heavy cycling** — cycle frequency in the configured rolling window exceeds the historical expected rate. The baseline uses up to 20 recent completed cycles and requires at least 10 completed cycles.
+> **Safety note:** this integration is a monitoring aid. It does not replace a backup pump, a high-water alarm or other independent sump-pump safety measures.
 
-A pump reporting 0 W while its power monitor is available and switched on is a normal **pump off** condition.
+## Requirements
 
-## Pump device controls
+- Home Assistant **2025.8** or later.
+- A power sensor (in W) for each pump, typically from a smart plug with energy monitoring.
+- Optional: the smart plug's switch entity, so a switched-off monitor can be told apart from an offline one.
+- Optional: a notification target (see [Notifications](#notifications)).
 
-When a power-monitor switch is configured for a pump, the pump device includes a **Power Monitor Control** toggle in its Controls section. It mirrors the selected switch's live state and forwards on/off commands to that same switch entity. If the underlying switch is unavailable, the control remains visible but unavailable. Pumps without a configured switch do not get this control.
+## Installation
 
-## Cycle history
-
-Completed cycles are persisted independently for each pump with their start time, end time, duration, average power, and peak power. History is stored by the integration, not in helper entities or Recorder, and survives Home Assistant restarts.
-
-The **Cycle History** sensor reports the number of retained cycles and a compact summary of the latest cycle. It intentionally does not duplicate the full history in entity attributes.
-
-When a cycle completes, the integration fires the `sump_pump_monitor_cycle_completed` Home Assistant event. The event data contains:
-
-- `pump_id` and `pump_name`
-- `start` and `end` timestamps
-- `duration` in seconds
-- `average_power` and `peak_power` in watts
-
-Automations can listen for this event to process each completed cycle immediately.
-
-Default history retention is **90 days** and **2,000 cycles per pump**. Both limits can be changed from **Cycle history settings**.
-
-## Installation with HACS
+### HACS
 
 1. Open **HACS → Integrations**.
-2. Select the three-dot menu → **Custom repositories**.
-3. Add this GitHub repository URL and select **Integration**.
-4. Install **Sump Pump Monitor** and restart Home Assistant.
-5. Go to **Settings → Devices & services → Add integration** and search for **Sump Pump Monitor**.
+2. Open the three-dot menu, select **Custom repositories**, add `https://github.com/ctfo1/sump-pump-monitor-hacs` and choose **Integration**.
+3. Install **Sump Pump Monitor** and restart Home Assistant.
+4. Go to **Settings → Devices & services → Add integration** and search for **Sump Pump Monitor**.
 
-## Configuration
+### Manual
 
-For each pump, configure its name, power sensor, and optional power-monitor switch. Additional thresholds and rolling-window settings are available as device configuration entities. The integration-wide notification target is a Home Assistant `notify` entity; Notification Group helpers can be selected.
+Copy `custom_components/sump_pump_monitor` into your Home Assistant `config/custom_components` folder, restart Home Assistant, then add the integration as in step 4 above.
 
-Historical baselines use fixed sample counts: up to 20 recent completed cycles, with a minimum of 10 cycles for heavy-cycling evaluation. These counts are not configuration options.
+## Setup
 
-The integration retains up to 300 power samples for the current run (approximately 50 minutes when the source reports every 10 seconds).
+When adding the integration, enter:
 
-## Operational notes
+- **Pump name**
+- **Pump power sensor**: the sensor that reports the pump's power in watts.
+- **Power monitor switch** (optional): the smart plug's switch entity.
+- **Notification target** (optional): where alerts are sent.
 
-If Home Assistant starts while a pump is already running, the actual start time is unknowable. Runtime measurement therefore begins when the integration observes the running pump after startup; it does not fabricate a historical start time.
+Use **Configure** on the integration to:
 
-The integration is event-driven and reacts to state changes from the configured power sensor and optional switch. It is intended as a monitoring aid, not as a replacement for independent sump-pump safety measures.
+- **Add pump**, **Edit pump** (name, sensor, switch) or **Remove pump**. Editing keeps the thresholds set on the pump device. Removing a pump also removes its device, entities and stored history.
+- Change the **Notification settings**.
+- Change the **Cycle history settings** (retention).
+
+Per-pump thresholds are set on the pump device's configuration entities (see below). The integration's own entities can't be chosen as a pump's sensor or switch.
+
+## Alerts
+
+| Alert | When it fires |
+| --- | --- |
+| **Power monitor unavailable** | The power sensor has been `unknown` or `unavailable` for 1 minute. Monitoring is suspended until it returns, and a "back online" notification follows. The check starts only after Home Assistant has finished starting, so slow sensors don't cause an alert on every restart. |
+| **Power monitor switched off** | The optional switch goes from on to off. Sent once per transition and rearmed when the switch is back on. The latch survives restarts. If Home Assistant was down while the switch turned off, the alert is sent at startup. |
+| **Pump running too long** | A single run reaches **Maximum Run Duration**. Sent once per run. |
+| **High power draw** | The current run's average power exceeds the average of the last 20 completed cycles by **High Power Threshold**. Readings from the first 5 seconds of a run (motor start-up surge) are ignored. Sent once per run. |
+| **Heavy cycling** | More cycles than expected in the **Heavy Usage Window**, by more than **Heavy Cycling Threshold**. The expected rate comes from up to 20 cycles that started before the window (at least 10 are needed), so a burst of cycling can't become its own baseline. Sent once per episode and rearmed once the condition clears. |
+
+A pump drawing 0 W while its monitor is online and switched on is simply **off** and is not an alert.
+
+## Notifications
+
+The notification target can be either:
+
+- a **notify entity**, including **Notification Group** helpers, or
+- a **notify action** such as `notify.mobile_app_yourphone`, which is how Home Assistant Companion App push notifications are sent.
+
+The picker lists both kinds, and you can also type a name. Leave it empty to disable notifications. Each pump has a **Test Notification** button to check the target.
+
+## Entities
+
+Each pump device has the following entities.
+
+**Sensors**
+
+| Entity | Description |
+| --- | --- |
+| Power | Live power from the configured sensor. |
+| Current Run Duration | Seconds since the current run started; 0 when idle. |
+| Last Cycle Duration, Average Cycle Duration | In seconds. |
+| Last Cycle Average Power, Last Cycle Peak Power | In watts. |
+| Historical Average Power | Average power of the last 20 completed cycles. |
+| Cycles — 24 Hours, Runtime — 24 Hours | Completed cycles and total runtime in the last 24 hours. |
+| Last Cycle Start, Last Cycle End | Timestamps. |
+| Cycle History | Number of retained cycles, with a summary of the latest cycle as attributes. |
+
+**Binary sensors:** Running, Power Monitor Unavailable, Power Monitor Switched Off, Running Too Long, High Power Draw, Heavy Cycling.
+
+**Configuration entities**
+
+| Entity | Default |
+| --- | --- |
+| Running Power Threshold: power above which the pump counts as running | 50 W |
+| Maximum Run Duration | 120 s |
+| High Power Threshold | 20 % |
+| Heavy Usage Window | 6 h |
+| Heavy Cycling Threshold | 50 % |
+| Power Sensor, Power Monitor Switch | chosen at setup |
+
+**Controls:** Test Notification. **Power Monitor Control** is added only when a switch is configured. It mirrors the configured switch and turns it on or off.
+
+## Cycle history and events
+
+Every completed cycle is stored with its start, end, duration, average power and peak power. History is kept in the integration's own storage, separate from Recorder, and survives restarts. The default retention is **90 days** and **2,000 cycles per pump**, whichever limit is reached first.
+
+When a cycle completes, the integration fires a `sump_pump_monitor_cycle_completed` event with the following data:
+
+- `pump_id`, `pump_name`
+- `start` and `end`: local-time ISO 8601 timestamps
+- `duration`: seconds
+- `average_power` and `peak_power`: watts
+
+Example automation:
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: sump_pump_monitor_cycle_completed
+actions:
+  - action: logbook.log
+    data:
+      name: "{{ trigger.event.data.pump_name }}"
+      message: >-
+        ran for {{ trigger.event.data.duration }} s
+        at {{ trigger.event.data.average_power }} W
+```
+
+## How runs are measured
+
+- A run starts when power rises above **Running Power Threshold** and ends when it falls back to the threshold or below.
+- If Home Assistant starts while a pump is running, the real start time can't be known. The run is timed from when the integration first sees it, and it is not recorded as a completed cycle.
+- If the power sensor drops out for one minute or less mid-run and the pump is still running afterwards, the run continues from its original start time. This means a stuck pump behind a flaky sensor still reaches the runtime limit. After a longer outage, timing restarts and the run is not recorded as a cycle.
+- Up to 300 power readings are kept for the current run. That is about 50 minutes at one reading every 10 seconds.
+
+## Upgrading from 0.4.x
+
+- Existing configuration entries, including ones from the earliest releases, are migrated automatically.
+- The default **Maximum Run Duration** is now 120 s (it was 30 s). Pumps that never had it changed use the new default.
+- Entity display names now include the pump name (for example "Main Pump Power"). Existing entity IDs don't change.
+
+## Development
+
+Tests use [pytest-homeassistant-custom-component](https://github.com/MatthewFlamm/pytest-homeassistant-custom-component):
+
+```bash
+pip install -r requirements_test.txt
+```
+
+```bash
+pytest
+```
+
+CI runs hassfest, HACS validation and the tests on every push and pull request.
+
+More detail on configuration is in [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+
+## License
+
+[MIT](LICENSE)
