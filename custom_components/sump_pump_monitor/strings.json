@@ -13,7 +13,7 @@
         "data_description": {
           "power_sensor": "The sensor that reports the pump's electrical power in watts.",
           "power_switch": "The smart-plug switch entity, if available. This lets the integration tell a switched-off monitor from an unavailable one. Pump thresholds are set on the pump device's configuration entities.",
-          "notification_target": "A notify entity (including notification group helpers) or a notify action such as notify.mobile_app_<phone> for Companion App push notifications. Leave empty to disable notifications."
+          "notification_target": "A notify entity (including notification group helpers) or a notify action such as notify.mobile_app_yourphone for Companion App push notifications. Leave empty to disable notifications."
         }
       }
     },
@@ -90,7 +90,7 @@
           "notification_target": "Notification target"
         },
         "data_description": {
-          "notification_target": "A notify entity (including notification group helpers) or a notify action such as notify.mobile_app_<phone> for Companion App push notifications. Leave empty to disable notifications."
+          "notification_target": "A notify entity (including notification group helpers) or a notify action such as notify.mobile_app_yourphone for Companion App push notifications. Leave empty to disable notifications."
         }
       },
       "history": {
