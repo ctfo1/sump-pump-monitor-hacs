@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from typing import Any
 import uuid
 
 import voluptuous as vol
 from homeassistant import config_entries
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import selector
 
 from .const import (
@@ -19,89 +20,139 @@ from .const import (
     CONF_PUMP_ID,
     DEFAULT_HISTORY_DAYS,
     DEFAULT_MAX_HISTORY_CYCLES,
-    DEFAULT_NOTIFICATION_TARGET,
     DOMAIN,
 )
+from .util import (
+    get_general_option,
+    get_notification_target,
+    get_pumps,
+    normalize_notify_target,
+    notification_target_options,
+    own_entity_ids,
+)
+
+
+def _pump_schema(exclude: list[str]) -> vol.Schema:
+    """Return the minimal per-pump configuration schema.
+
+    Optional selectors carry no ``default``: voluptuous validates defaults, and
+    an entity selector rejects ``None``. Current values are supplied as
+    suggested values instead.
+    """
+    return vol.Schema(
+        {
+            vol.Required(CONF_NAME): str,
+            vol.Required(CONF_POWER_SENSOR): selector.EntitySelector(
+                selector.EntitySelectorConfig(
+                    domain="sensor",
+                    device_class="power",
+                    multiple=False,
+                    exclude_entities=exclude,
+                )
+            ),
+            vol.Optional(CONF_POWER_SWITCH): selector.EntitySelector(
+                selector.EntitySelectorConfig(
+                    domain="switch", multiple=False, exclude_entities=exclude
+                )
+            ),
+        }
+    )
+
+
+def _notification_field(hass: HomeAssistant, current: str = "") -> dict:
+    return {
+        vol.Optional(CONF_NOTIFICATION_TARGET): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=notification_target_options(hass, current),
+                custom_value=True,
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        )
+    }
+
+
+def _history_schema() -> vol.Schema:
+    return vol.Schema(
+        {
+            vol.Required(CONF_HISTORY_DAYS): vol.All(vol.Coerce(int), vol.Range(min=1)),
+            vol.Required(CONF_MAX_HISTORY_CYCLES): vol.All(
+                vol.Coerce(int), vol.Range(min=1)
+            ),
+        }
+    )
+
+
+def _validate_pump(hass: HomeAssistant, user_input: dict) -> dict[str, str]:
+    errors: dict[str, str] = {}
+    own = own_entity_ids(hass)
+    for key in (CONF_POWER_SENSOR, CONF_POWER_SWITCH):
+        if user_input.get(key) and user_input[key] in own:
+            errors[key] = "own_entity"
+    if not str(user_input.get(CONF_NAME, "")).strip():
+        errors[CONF_NAME] = "name_required"
+    return errors
+
+
+def _apply_pump_input(pump: dict, user_input: dict) -> dict:
+    """Merge form input into a pump, keeping thresholds set on the device."""
+    updated = dict(pump)
+    updated[CONF_NAME] = str(user_input[CONF_NAME]).strip()
+    updated[CONF_POWER_SENSOR] = user_input[CONF_POWER_SENSOR]
+    if user_input.get(CONF_POWER_SWITCH):
+        updated[CONF_POWER_SWITCH] = user_input[CONF_POWER_SWITCH]
+    else:
+        updated.pop(CONF_POWER_SWITCH, None)
+    return updated
+
+
+def _pump_choice_schema(pumps: dict) -> vol.Schema:
+    return vol.Schema(
+        {
+            vol.Required(CONF_PUMP_ID): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[
+                        {"value": pid, "label": p.get(CONF_NAME, pid)}
+                        for pid, p in pumps.items()
+                    ],
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            )
+        }
+    )
 
 
 class SumpPumpMonitorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 4
 
-    @staticmethod
-    def _pump_schema() -> vol.Schema:
-        """Return the minimal per-pump setup configuration."""
-        return vol.Schema(
-            {
-                vol.Required(CONF_NAME): str,
-                vol.Required(CONF_POWER_SENSOR): selector.EntitySelector(
-                    selector.EntitySelectorConfig(
-                        domain="sensor", device_class="power", multiple=False
-                    )
-                ),
-                vol.Optional(CONF_POWER_SWITCH, default=None): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain="switch", multiple=False)
-                ),
-            }
-        )
-
-    @staticmethod
-    def _notification_schema(current: str = "") -> vol.Schema:
-        return vol.Schema(
-            {
-                vol.Optional(
-                    CONF_NOTIFICATION_TARGET, default=current or None
-                ): selector.EntitySelector(
-                    selector.EntitySelectorConfig(domain="notify", multiple=False)
-                )
-            }
-        )
-
-    @staticmethod
-    def _general_schema() -> vol.Schema:
-        return vol.Schema(
-            {
-                vol.Required(
-                    CONF_HISTORY_DAYS, default=DEFAULT_HISTORY_DAYS
-                ): vol.Coerce(int),
-                vol.Required(
-                    CONF_MAX_HISTORY_CYCLES,
-                    default=DEFAULT_MAX_HISTORY_CYCLES,
-                ): vol.Coerce(int),
-            }
-        )
-
-    @staticmethod
-    def _clean_pump(pump: dict) -> dict:
-        """Normalize optional values before storing a pump configuration."""
-        cleaned = dict(pump)
-        if not cleaned.get(CONF_POWER_SWITCH):
-            cleaned.pop(CONF_POWER_SWITCH, None)
-        return cleaned
-
-    async def async_step_user(self, user_input=None):
+    async def async_step_user(self, user_input: dict[str, Any] | None = None):
+        errors: dict[str, str] = {}
         if user_input is not None:
-            pump_id = uuid.uuid4().hex
-            pump = self._clean_pump(user_input)
-            notification_target = pump.pop(
-                CONF_NOTIFICATION_TARGET, DEFAULT_NOTIFICATION_TARGET
-            )
-            return self.async_create_entry(
-                title="Sump Pump Monitor",
-                data={
-                    CONF_PUMPS: {pump_id: pump},
-                    CONF_NOTIFICATION_TARGET: notification_target or "",
-                    CONF_HISTORY_DAYS: DEFAULT_HISTORY_DAYS,
-                    CONF_MAX_HISTORY_CYCLES: DEFAULT_MAX_HISTORY_CYCLES,
-                },
-            )
+            errors = _validate_pump(self.hass, user_input)
+            if not errors:
+                pump = _apply_pump_input({}, user_input)
+                return self.async_create_entry(
+                    title="Sump Pump Monitor",
+                    data={
+                        CONF_PUMPS: {uuid.uuid4().hex: pump},
+                        CONF_NOTIFICATION_TARGET: normalize_notify_target(
+                            user_input.get(CONF_NOTIFICATION_TARGET, "")
+                        ),
+                        CONF_HISTORY_DAYS: DEFAULT_HISTORY_DAYS,
+                        CONF_MAX_HISTORY_CYCLES: DEFAULT_MAX_HISTORY_CYCLES,
+                    },
+                )
 
-        schema = dict(self._pump_schema().schema)
-        schema[vol.Optional(
-            CONF_NOTIFICATION_TARGET, default=DEFAULT_NOTIFICATION_TARGET or None
-        )] = selector.EntitySelector(
-            selector.EntitySelectorConfig(domain="notify", multiple=False)
+        schema = vol.Schema(
+            {
+                **_pump_schema(sorted(own_entity_ids(self.hass))).schema,
+                **_notification_field(self.hass),
+            }
         )
-        return self.async_show_form(step_id="user", data_schema=vol.Schema(schema))
+        return self.async_show_form(
+            step_id="user",
+            data_schema=self.add_suggested_values_to_schema(schema, user_input or {}),
+            errors=errors,
+        )
 
     @staticmethod
     @callback
@@ -110,186 +161,134 @@ class SumpPumpMonitorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class SumpPumpMonitorOptionsFlow(config_entries.OptionsFlowWithReload):
-    def _pumps(self) -> dict:
-        pumps = self.config_entry.options.get(CONF_PUMPS)
-        if pumps is None:
-            pumps = self.config_entry.data.get(CONF_PUMPS, {})
-        return {key: dict(value) for key, value in pumps.items()}
+    _edit_pump_id: str | None = None
 
-    def _notification_target(self) -> str:
-        return str(
-            self.config_entry.options.get(
-                CONF_NOTIFICATION_TARGET,
-                self.config_entry.data.get(
-                    CONF_NOTIFICATION_TARGET,
-                    self.config_entry.options.get(
-                        CONF_NOTIFICATION_SERVICE,
-                        self.config_entry.data.get(CONF_NOTIFICATION_SERVICE, ""),
-                    ),
-                ),
-            )
-            or ""
+    def _save_options(self, pumps: dict | None = None, **overrides) -> dict:
+        entry = self.config_entry
+        options = dict(entry.options)
+        options[CONF_PUMPS] = pumps if pumps is not None else get_pumps(entry)
+        options[CONF_NOTIFICATION_TARGET] = get_notification_target(entry)
+        options[CONF_HISTORY_DAYS] = get_general_option(
+            entry, CONF_HISTORY_DAYS, DEFAULT_HISTORY_DAYS
         )
-
-    def _general(self) -> dict:
-        return {
-            CONF_HISTORY_DAYS: int(
-                self.config_entry.options.get(
-                    CONF_HISTORY_DAYS,
-                    self.config_entry.data.get(
-                        CONF_HISTORY_DAYS, DEFAULT_HISTORY_DAYS
-                    ),
-                )
-            ),
-            CONF_MAX_HISTORY_CYCLES: int(
-                self.config_entry.options.get(
-                    CONF_MAX_HISTORY_CYCLES,
-                    self.config_entry.data.get(
-                        CONF_MAX_HISTORY_CYCLES, DEFAULT_MAX_HISTORY_CYCLES
-                    ),
-                )
-            ),
-        }
-
-    def _save_options(self, pumps: dict | None = None) -> dict:
-        options = dict(self.config_entry.options)
-        options[CONF_PUMPS] = pumps if pumps is not None else self._pumps()
-        options[CONF_NOTIFICATION_TARGET] = self._notification_target()
-        options.update(self._general())
+        options[CONF_MAX_HISTORY_CYCLES] = get_general_option(
+            entry, CONF_MAX_HISTORY_CYCLES, DEFAULT_MAX_HISTORY_CYCLES
+        )
         options.pop(CONF_NOTIFICATION_SERVICE, None)
+        options.update(overrides)
         return options
 
     async def async_step_init(self, user_input=None):
         return self.async_show_menu(
             step_id="init",
-            menu_options={
-                "add_pump": "Add pump",
-                "remove_pump": "Remove pump",
-                "notification": "Notification settings",
-                "history": "Cycle history settings",
-            },
+            menu_options=["add_pump", "edit_pump", "remove_pump", "notification", "history"],
         )
 
     async def async_step_notification(self, user_input=None):
         if user_input is not None:
-            options = self._save_options()
-            options[CONF_NOTIFICATION_TARGET] = user_input.get(
-                CONF_NOTIFICATION_TARGET
-            ) or ""
-            return self.async_create_entry(title="", data=options)
+            return self.async_create_entry(
+                data=self._save_options(
+                    **{
+                        CONF_NOTIFICATION_TARGET: normalize_notify_target(
+                            user_input.get(CONF_NOTIFICATION_TARGET, "")
+                        )
+                    }
+                )
+            )
+        current = get_notification_target(self.config_entry)
+        schema = vol.Schema(_notification_field(self.hass, current))
         return self.async_show_form(
             step_id="notification",
-            data_schema=SumpPumpMonitorConfigFlow._notification_schema(
-                self._notification_target()
+            data_schema=self.add_suggested_values_to_schema(
+                schema,
+                {CONF_NOTIFICATION_TARGET: normalize_notify_target(current)} if current else {},
             ),
         )
 
     async def async_step_history(self, user_input=None):
         if user_input is not None:
-            options = self._save_options()
-            options[CONF_HISTORY_DAYS] = int(user_input[CONF_HISTORY_DAYS])
-            options[CONF_MAX_HISTORY_CYCLES] = int(
-                user_input[CONF_MAX_HISTORY_CYCLES]
+            return self.async_create_entry(
+                data=self._save_options(
+                    **{
+                        CONF_HISTORY_DAYS: int(user_input[CONF_HISTORY_DAYS]),
+                        CONF_MAX_HISTORY_CYCLES: int(user_input[CONF_MAX_HISTORY_CYCLES]),
+                    }
+                )
             )
-            return self.async_create_entry(title="", data=options)
-        general = self._general()
+        entry = self.config_entry
         return self.async_show_form(
             step_id="history",
-            data_schema=vol.Schema(
+            data_schema=self.add_suggested_values_to_schema(
+                _history_schema(),
                 {
-                    vol.Required(
-                        CONF_HISTORY_DAYS, default=general[CONF_HISTORY_DAYS]
-                    ): vol.Coerce(int),
-                    vol.Required(
-                        CONF_MAX_HISTORY_CYCLES,
-                        default=general[CONF_MAX_HISTORY_CYCLES],
-                    ): vol.Coerce(int),
-                }
+                    CONF_HISTORY_DAYS: get_general_option(
+                        entry, CONF_HISTORY_DAYS, DEFAULT_HISTORY_DAYS
+                    ),
+                    CONF_MAX_HISTORY_CYCLES: get_general_option(
+                        entry, CONF_MAX_HISTORY_CYCLES, DEFAULT_MAX_HISTORY_CYCLES
+                    ),
+                },
             ),
         )
 
     async def async_step_add_pump(self, user_input=None):
+        errors: dict[str, str] = {}
         if user_input is not None:
-            pump_id = uuid.uuid4().hex
-            pumps = self._pumps()
-            pumps[pump_id] = SumpPumpMonitorConfigFlow._clean_pump(user_input)
-            return self.async_create_entry(title="", data=self._save_options(pumps))
+            errors = _validate_pump(self.hass, user_input)
+            if not errors:
+                pumps = get_pumps(self.config_entry)
+                pumps[uuid.uuid4().hex] = _apply_pump_input({}, user_input)
+                return self.async_create_entry(data=self._save_options(pumps))
         return self.async_show_form(
             step_id="add_pump",
-            data_schema=SumpPumpMonitorConfigFlow._pump_schema(),
+            data_schema=self.add_suggested_values_to_schema(
+                _pump_schema(sorted(own_entity_ids(self.hass))), user_input or {}
+            ),
+            errors=errors,
         )
 
     async def async_step_edit_pump(self, user_input=None):
-        pumps = self._pumps()
+        pumps = get_pumps(self.config_entry)
         if not pumps:
             return self.async_abort(reason="no_pumps")
         if user_input is None:
             return self.async_show_form(
-                step_id="edit_pump",
-                data_schema=vol.Schema(
-                    {
-                        vol.Required(CONF_PUMP_ID): selector.SelectSelector(
-                            selector.SelectSelectorConfig(
-                                options=[
-                                    {
-                                        "value": pid,
-                                        "label": p.get(CONF_NAME, pid),
-                                    }
-                                    for pid, p in pumps.items()
-                                ],
-                                mode=selector.SelectSelectorMode.DROPDOWN,
-                            )
-                        )
-                    }
-                ),
+                step_id="edit_pump", data_schema=_pump_choice_schema(pumps)
             )
-        pump_id = user_input[CONF_PUMP_ID]
-        if pump_id not in pumps:
+        if user_input[CONF_PUMP_ID] not in pumps:
             return self.async_abort(reason="pump_not_found")
-        # Keep the selected ID on the flow instance for the following step.
-        self._edit_pump_id = pump_id
-        current = dict(pumps[pump_id])
-        current.setdefault(CONF_POWER_SWITCH, None)
+        self._edit_pump_id = user_input[CONF_PUMP_ID]
+        return await self.async_step_edit_pump_details()
+
+    async def async_step_edit_pump_details(self, user_input=None):
+        pumps = get_pumps(self.config_entry)
+        pump_id = self._edit_pump_id
+        if pump_id not in pumps:
+            return self.async_abort(reason="edit_failed")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = _validate_pump(self.hass, user_input)
+            if not errors:
+                pumps[pump_id] = _apply_pump_input(pumps[pump_id], user_input)
+                return self.async_create_entry(data=self._save_options(pumps))
         return self.async_show_form(
             step_id="edit_pump_details",
             data_schema=self.add_suggested_values_to_schema(
-                SumpPumpMonitorConfigFlow._pump_schema(), current
+                _pump_schema(sorted(own_entity_ids(self.hass))),
+                user_input or pumps[pump_id],
             ),
+            errors=errors,
         )
 
-    async def async_step_edit_pump_details(self, user_input=None):
-        pump_id = getattr(self, "_edit_pump_id", None)
-        pumps = self._pumps()
-        if pump_id not in pumps:
-            return self.async_abort(reason="edit_failed")
-        pumps[pump_id] = SumpPumpMonitorConfigFlow._clean_pump(user_input or {})
-        return self.async_create_entry(title="", data=self._save_options(pumps))
-
     async def async_step_remove_pump(self, user_input=None):
-        pumps = self._pumps()
+        pumps = get_pumps(self.config_entry)
         if not pumps:
             return self.async_abort(reason="no_pumps")
         if user_input is not None:
             pumps.pop(user_input[CONF_PUMP_ID], None)
             if not pumps:
                 return self.async_abort(reason="last_pump")
-            return self.async_create_entry(title="", data=self._save_options(pumps))
+            return self.async_create_entry(data=self._save_options(pumps))
         return self.async_show_form(
-            step_id="remove_pump",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_PUMP_ID): selector.SelectSelector(
-                        selector.SelectSelectorConfig(
-                            options=[
-                                {
-                                    "value": pid,
-                                    "label": p.get(CONF_NAME, pid),
-                                }
-                                for pid, p in pumps.items()
-                            ],
-                            mode=selector.SelectSelectorMode.DROPDOWN,
-                        )
-                    )
-                }
-            ),
+            step_id="remove_pump", data_schema=_pump_choice_schema(pumps)
         )

@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+import logging
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.storage import Store
 
-from .const import CONF_PUMPS, DOMAIN, PLATFORMS
+from .const import DOMAIN, PLATFORMS, STORAGE_KEY, STORAGE_VERSION
 from .coordinator import PumpCoordinator
+from .util import get_pumps, migrate_entry_data
 
 # Preload platform modules while the integration is imported.
 # Home Assistant may otherwise import platform modules from the event loop during
@@ -16,24 +21,78 @@ from . import select as _select  # noqa: F401
 from . import sensor as _sensor  # noqa: F401
 from . import switch as _switch  # noqa: F401
 
+_LOGGER = logging.getLogger(__name__)
+
+CURRENT_ENTRY_VERSION = 4
+
+__all__ = ["get_pumps"]
+
+
+def _pump_store(hass: HomeAssistant, entry_id: str, pump_id: str) -> Store:
+    return Store(hass, STORAGE_VERSION, f"{STORAGE_KEY}_{entry_id}_{pump_id}")
+
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.data.setdefault(DOMAIN, {})
     return True
 
 
-def get_pumps(entry: ConfigEntry) -> dict:
-    """Return configured pumps, preferring updated options."""
-    return entry.options.get(CONF_PUMPS, entry.data.get(CONF_PUMPS, {}))
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Migrate config entries created by earlier releases."""
+    if entry.version > CURRENT_ENTRY_VERSION:
+        # Downgraded from a newer release; refuse rather than corrupt data.
+        return False
+    if entry.version == CURRENT_ENTRY_VERSION:
+        return True
+
+    _LOGGER.info(
+        "Migrating Sump Pump Monitor entry from version %s to %s",
+        entry.version,
+        CURRENT_ENTRY_VERSION,
+    )
+    data, options = migrate_entry_data(dict(entry.data), dict(entry.options))
+    hass.config_entries.async_update_entry(
+        entry, data=data, options=options, version=CURRENT_ENTRY_VERSION
+    )
+    return True
+
+
+async def _async_remove_stale_pumps(
+    hass: HomeAssistant, entry: ConfigEntry, pump_ids: set[str]
+) -> None:
+    """Remove devices, entities and storage left behind by removed pumps."""
+    device_registry = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(device_registry, entry.entry_id):
+        stale_ids = [
+            identifier
+            for domain, identifier in device.identifiers
+            if domain == DOMAIN and identifier not in pump_ids
+        ]
+        if not stale_ids:
+            continue
+        device_registry.async_update_device(
+            device.id, remove_config_entry_id=entry.entry_id
+        )
+        for pump_id in stale_ids:
+            await _pump_store(hass, entry.entry_id, pump_id).async_remove()
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     pumps = get_pumps(entry)
-    coordinators = {}
-    for pump_id, pump in pumps.items():
-        coordinator = PumpCoordinator(hass, entry, pump_id, pump)
-        await coordinator.async_setup()
-        coordinators[pump_id] = coordinator
+    await _async_remove_stale_pumps(hass, entry, set(pumps))
+
+    coordinators: dict[str, PumpCoordinator] = {}
+    try:
+        for pump_id, pump in pumps.items():
+            coordinator = PumpCoordinator(
+                hass, entry, pump_id, pump, _pump_store(hass, entry.entry_id, pump_id)
+            )
+            await coordinator.async_setup()
+            coordinators[pump_id] = coordinator
+    except Exception:
+        for coordinator in coordinators.values():
+            await coordinator.async_unload()
+        raise
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinators
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -42,7 +101,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if not unloaded:
+        return False
     coordinators = hass.data.get(DOMAIN, {}).pop(entry.entry_id, {})
     for coordinator in coordinators.values():
         await coordinator.async_unload()
-    return unloaded
+    return True
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Delete persisted cycle history when the integration is removed."""
+    for pump_id in get_pumps(entry):
+        await _pump_store(hass, entry.entry_id, pump_id).async_remove()
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: ConfigEntry, device: dr.DeviceEntry
+) -> bool:
+    """Allow deleting a device only when it no longer belongs to a configured pump."""
+    pumps = get_pumps(entry)
+    return not any(
+        domain == DOMAIN and identifier in pumps
+        for domain, identifier in device.identifiers
+    )

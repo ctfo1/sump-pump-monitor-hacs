@@ -6,11 +6,11 @@ A Home Assistant custom integration for monitoring one or more sump pumps using 
 
 The integration monitors:
 
-- **Power monitor unavailable** — the selected power sensor is unknown or unavailable. A fixed one-minute grace period is used before an alert is sent; monitoring resumes when the sensor returns.
+- **Power monitor unavailable** — the selected power sensor is unknown or unavailable. A fixed one-minute grace period is used before an alert is sent; monitoring resumes when the sensor returns. Availability is first checked once Home Assistant has finished starting, so slow-starting sensors do not cause an alert on every restart.
 - **Power monitor switched off** — the optional smart-plug switch is explicitly off. An alert is sent once on an on-to-off transition, and is rearmed when the switch returns on. The alert latch is persisted so Home Assistant restarts do not repeat the same alert.
 - **Pump running too long** — continuous runtime exceeds the configured maximum.
-- **High power draw** — the current run's average draw exceeds the historical average of up to the 20 most recent completed cycles by the configured percentage.
-- **Heavy cycling** — cycle frequency in the configured rolling window exceeds the historical expected rate. The baseline uses up to 20 recent completed cycles and requires at least 10 completed cycles.
+- **High power draw** — the current run's average draw exceeds the historical average of up to the 20 most recent completed cycles by the configured percentage. Readings from the first 5 seconds of a run (motor start-up surge) are ignored.
+- **Heavy cycling** — cycle frequency in the configured rolling window exceeds the historical expected rate. The baseline uses up to 20 completed cycles from before the window and requires at least 10. One alert is sent per heavy-cycling episode; it rearms once the condition clears.
 
 A pump reporting 0 W while its power monitor is available and switched on is a normal **pump off** condition.
 
@@ -45,14 +45,20 @@ Default history retention is **90 days** and **2,000 cycles per pump**. Both lim
 
 ## Configuration
 
-For each pump, configure its name, power sensor, and optional power-monitor switch. Additional thresholds and rolling-window settings are available as device configuration entities. The integration-wide notification target is a Home Assistant `notify` entity; Notification Group helpers can be selected.
+For each pump, configure its name, power sensor, and optional power-monitor switch. Additional thresholds and rolling-window settings are available as device configuration entities. The integration-wide notification target can be a Home Assistant `notify` entity (including Notification Group helpers) or a notify action such as `notify.mobile_app_<phone>` for Companion App push notifications.
 
 Historical baselines use fixed sample counts: up to 20 recent completed cycles, with a minimum of 10 cycles for heavy-cycling evaluation. These counts are not configuration options.
+
+Requires Home Assistant 2025.8 or later. Entries created by earlier releases of this integration are migrated automatically.
 
 The integration retains up to 300 power samples for the current run (approximately 50 minutes when the source reports every 10 seconds).
 
 ## Operational notes
 
-If Home Assistant starts while a pump is already running, the actual start time is unknowable. Runtime measurement therefore begins when the integration observes the running pump after startup; it does not fabricate a historical start time.
+If Home Assistant starts while a pump is already running, the actual start time is unknowable. Runtime measurement therefore begins when the integration observes the running pump after startup; it does not fabricate a historical start time, and that partial run is not recorded as a completed cycle.
+
+If the power sensor drops out for one minute or less while the pump is running and the pump is still running when it returns, the run continues from its original start time, so a stuck pump behind a flaky sensor still reaches the runtime limit. After a longer outage, runtime is measured afresh and the run is not recorded as a cycle.
+
+Removing a pump also removes its device, entities and stored history.
 
 The integration is event-driven and reacts to state changes from the configured power sensor and optional switch. It is intended as a monitoring aid, not as a replacement for independent sump-pump safety measures.

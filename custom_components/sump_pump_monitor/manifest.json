@@ -1,14 +1,16 @@
 {
   "domain": "sump_pump_monitor",
   "name": "Sump Pump Monitor",
-  "version": "0.4.19",
+  "codeowners": [
+    "@ctfo1"
+  ],
+  "config_flow": true,
+  "dependencies": [],
   "documentation": "https://github.com/ctfo1/sump-pump-monitor-hacs",
+  "integration_type": "hub",
+  "iot_class": "calculated",
   "issue_tracker": "https://github.com/ctfo1/sump-pump-monitor-hacs/issues",
   "requirements": [],
-  "codeowners": [],
-  "config_flow": true,
-  "iot_class": "local_push",
-  "integration_type": "hub",
-  "dependencies": [],
-  "single_config_entry": true
+  "single_config_entry": true,
+  "version": "0.5.0"
 }
