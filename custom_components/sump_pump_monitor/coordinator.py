@@ -9,6 +9,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_OFF, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
@@ -37,6 +38,7 @@ from .const import (
     DEFAULT_MAX_RUN_SECONDS,
     DEFAULT_RUNNING_WATTS,
     DEFAULT_USAGE_WINDOW_HOURS,
+    DOMAIN,
     EVENT_CYCLE_COMPLETED,
     INRUSH_GRACE_SECONDS,
     MAX_RUN_SAMPLES,
@@ -47,6 +49,7 @@ from .const import (
 )
 from .util import (
     async_send_notification,
+    format_cycle,
     get_general_option,
     get_notification_target,
     get_pumps,
@@ -143,6 +146,7 @@ class PumpCoordinator:
             "last_cycle_peak_power": lambda: self.state.get("last_run_peak_power"),
             "historical_average_power": lambda: self.historical_average_power,
             "cycles_24_hours": lambda: self.cycles_24h or 0,
+            "total_cycles": lambda: int(self.state.get("cycles", 0)),
             "runtime_24_hours": lambda: self.runtime_24h or 0,
             "last_cycle_start": lambda: self.last_cycle_start_datetime,
             "last_cycle_end": lambda: self.last_cycle_end_datetime,
@@ -514,22 +518,23 @@ class PumpCoordinator:
         # above remains the persistent record; the event is intended for
         # automations and other consumers that need the cycle immediately.
         if start and not interrupted:
-            self.hass.bus.async_fire(
-                EVENT_CYCLE_COMPLETED,
-                {
-                    "pump_id": self.pump_id,
-                    "pump_name": self.name,
-                    "start": datetime.fromtimestamp(float(start), timezone.utc)
-                    .astimezone()
-                    .isoformat(timespec="seconds"),
-                    "end": datetime.fromtimestamp(ts, timezone.utc)
-                    .astimezone()
-                    .isoformat(timespec="seconds"),
-                    "duration": round(duration) if duration is not None else None,
-                    "average_power": round(avg_power, 1) if avg_power is not None else None,
-                    "peak_power": round(peak_power, 1) if peak_power is not None else None,
-                },
-            )
+            event_data = {
+                "pump_id": self.pump_id,
+                "pump_name": self.name,
+                **format_cycle(
+                    {
+                        "start": float(start),
+                        "end": ts,
+                        "duration": duration,
+                        "average_power": avg_power,
+                        "peak_power": peak_power,
+                    }
+                ),
+            }
+            # Associates the event with the pump device in the logbook.
+            if device_id := self.device_id:
+                event_data["device_id"] = device_id
+            self.hass.bus.async_fire(EVENT_CYCLE_COMPLETED, event_data)
         self._evaluate_heavy_cycling()
         self.async_update_entities()
         self._schedule_save()
@@ -622,6 +627,33 @@ class PumpCoordinator:
     @property
     def history(self) -> list[dict]:
         return list(self.state.get("history", []))
+
+    @property
+    def device_id(self) -> str | None:
+        device = dr.async_get(self.hass).async_get_device(
+            identifiers={(DOMAIN, self.pump_id)}
+        )
+        return device.id if device else None
+
+    def cycle_records(
+        self,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        limit: int | None = None,
+    ) -> list[dict]:
+        """Return stored cycles, oldest first, formatted for display or export.
+
+        ``start`` and ``end`` filter on the cycle start time. ``limit`` keeps
+        the most recent cycles.
+        """
+        records = self.history
+        if start is not None:
+            records = [r for r in records if float(r.get("start", 0)) >= start.timestamp()]
+        if end is not None:
+            records = [r for r in records if float(r.get("start", 0)) <= end.timestamp()]
+        if limit is not None:
+            records = records[-limit:] if limit > 0 else []
+        return [format_cycle(r) for r in records]
 
     def _prune_history(self) -> None:
         history = sorted(

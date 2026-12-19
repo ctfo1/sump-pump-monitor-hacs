@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from typing import Any
 import uuid
 
@@ -111,6 +112,33 @@ async def async_send_notification(
         _LOGGER.exception("Failed to send notification to %s", target)
         return False
     return True
+
+
+def _iso(value) -> str | None:
+    if value is None:
+        return None
+    return (
+        datetime.fromtimestamp(float(value), timezone.utc)
+        .astimezone()
+        .isoformat(timespec="seconds")
+    )
+
+
+def _rounded(value, digits: int | None = None):
+    if value is None:
+        return None
+    return round(float(value), digits) if digits else round(float(value))
+
+
+def format_cycle(record: dict) -> dict:
+    """Format one stored cycle with local ISO timestamps and rounded values."""
+    return {
+        "start": _iso(record.get("start")),
+        "end": _iso(record.get("end")),
+        "duration": _rounded(record.get("duration")),
+        "average_power": _rounded(record.get("average_power"), 1),
+        "peak_power": _rounded(record.get("peak_power"), 1),
+    }
 
 
 def own_entity_ids(hass: HomeAssistant) -> set[str]:

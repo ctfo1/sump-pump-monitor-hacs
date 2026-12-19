@@ -64,6 +64,18 @@ The **Cycle History** sensor reports the retained cycle count and a compact summ
 
 When a cycle completes, the integration fires the `sump_pump_monitor_cycle_completed` Home Assistant event. Event data includes `pump_id`, `pump_name`, `start`, `end`, `duration`, `average_power`, and `peak_power`. The timestamps are local-time ISO 8601 strings; duration is in seconds and power values are in watts. Automations can listen for this event to process each completed cycle.
 
+## Reviewing cycle history
+
+- **Logbook:** each `sump_pump_monitor_cycle_completed` event carries the pump's `device_id`, so it appears in that device's Logbook with a one-line summary.
+- **Statistics:** Power, Current Run Duration, Last Cycle Duration, Average Cycle Duration, Last Cycle Average Power, Last Cycle Peak Power, Historical Average Power, Cycles — 24 Hours and Runtime — 24 Hours use the `measurement` state class. Total Cycles uses `total_increasing`. Home Assistant keeps long-term statistics for these beyond Recorder retention.
+- **Action:** `sump_pump_monitor.get_cycle_history` returns the stored cycles, oldest first. It accepts these optional fields:
+  - `device_id`: one or more pump devices; all pumps by default.
+  - `start` and `end`: limits on the cycle start time. A time without a time zone is treated as Home Assistant's local time.
+  - `limit`: the most recent N cycles per pump.
+
+  The response is `{"pumps": [{"pump_id", "name", "device_id", "cycles": [{"start", "end", "duration", "average_power", "peak_power"}]}]}`.
+- **Diagnostics:** the integration and device diagnostics downloads include the pump configuration, the current state and the full cycle history.
+
 ## Default settings
 
 - Running power threshold: **50 W**

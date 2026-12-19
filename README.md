@@ -82,6 +82,7 @@ Each pump device has the following entities.
 | Last Cycle Average Power, Last Cycle Peak Power | In watts. |
 | Historical Average Power | Average power of the last 20 completed cycles. |
 | Cycles — 24 Hours, Runtime — 24 Hours | Completed cycles and total runtime in the last 24 hours. |
+| Total Cycles | Lifetime count of pump starts. |
 | Last Cycle Start, Last Cycle End | Timestamps. |
 | Cycle History | Number of retained cycles, with a summary of the latest cycle as attributes. |
 
@@ -125,6 +126,29 @@ actions:
         ran for {{ trigger.event.data.duration }} s
         at {{ trigger.event.data.average_power }} W
 ```
+
+## Reviewing cycle history
+
+Choose the view that fits what you want to see:
+
+- **Logbook:** every completed cycle is listed in the pump device's **Logbook**, for example "Main Pump completed a 23 s cycle averaging 305.2 W, peak 610 W". It also appears in the main Logbook panel. Entries follow your Recorder retention (10 days by default).
+- **Long-term charts:** the cycle duration, power and count sensors record long-term statistics, which are kept indefinitely. Use a **Statistics graph** card. For example, *Total Cycles* with the stat type **Change** and the period **Day** shows cycles per day, and *Last Cycle Duration* with **Mean** shows how cycle length changes over time.
+- **Full stored history:** run the **Get cycle history** action (`sump_pump_monitor.get_cycle_history`) from **Developer tools → Actions**. It returns every stored cycle and can be filtered by pump, a start and end time, and a maximum number of cycles. It can also be used in scripts, for example to send a weekly summary:
+
+  ```yaml
+  actions:
+    - action: sump_pump_monitor.get_cycle_history
+      data:
+        start: "{{ now() - timedelta(days=7) }}"
+      response_variable: history
+    - action: notify.mobile_app_yourphone
+      data:
+        title: Sump pump weekly summary
+        message: >-
+          {% for pump in history.pumps %}{{ pump.name }}: {{ pump.cycles | count }} cycles
+          {% endfor %}
+  ```
+- **Export:** **Download diagnostics** on the pump device (or on the integration) saves the full history as a JSON file, which you can open in a spreadsheet or analyse elsewhere. The notification target is redacted.
 
 ## How runs are measured
 

@@ -4,11 +4,12 @@ import logging
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, PLATFORMS, STORAGE_KEY, STORAGE_VERSION
 from .coordinator import PumpCoordinator
+from .services import async_setup_services
 from .util import get_pumps, migrate_entry_data
 
 # Preload platform modules while the integration is imported.
@@ -25,6 +26,8 @@ _LOGGER = logging.getLogger(__name__)
 
 CURRENT_ENTRY_VERSION = 4
 
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
 __all__ = ["get_pumps"]
 
 
@@ -34,6 +37,7 @@ def _pump_store(hass: HomeAssistant, entry_id: str, pump_id: str) -> Store:
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.data.setdefault(DOMAIN, {})
+    async_setup_services(hass)
     return True
 
 

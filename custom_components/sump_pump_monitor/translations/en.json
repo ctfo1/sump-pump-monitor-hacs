@@ -112,5 +112,29 @@
       "own_entity": "Choose an entity that is not provided by Sump Pump Monitor itself.",
       "name_required": "Enter a name for the pump."
     }
+  },
+  "services": {
+    "get_cycle_history": {
+      "name": "Get cycle history",
+      "description": "Returns the stored pump cycles, oldest first, with start, end, duration, average power and peak power.",
+      "fields": {
+        "device_id": {
+          "name": "Pumps",
+          "description": "Pump devices to include. Leave empty for all pumps."
+        },
+        "start": {
+          "name": "From",
+          "description": "Only cycles that started at or after this time."
+        },
+        "end": {
+          "name": "Until",
+          "description": "Only cycles that started at or before this time."
+        },
+        "limit": {
+          "name": "Limit",
+          "description": "Return at most this many of the most recent matching cycles per pump."
+        }
+      }
+    }
   }
 }
