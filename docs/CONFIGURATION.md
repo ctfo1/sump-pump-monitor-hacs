@@ -8,13 +8,13 @@
 4. Optionally select the smart-plug switch used to power the monitor.
 5. Select a notification target if alerts are desired.
 
-Additional pumps can be added from the integration's **Configure** menu. Pump thresholds and entity selections can also be adjusted from the pump device's configuration entities.
+Additional pumps can be added from the integration's **Configure** menu. Use **Edit pump** there to rename a pump or change its sensor or switch; thresholds set on the device are kept. Pump thresholds and entity selections can also be adjusted from the pump device's configuration entities. The integration's own entities cannot be chosen as a pump's sensor or switch.
 
 ## Monitored conditions
 
 ### Power monitor unavailable
 
-If the configured power sensor becomes `unknown` or `unavailable`, pump-cycle monitoring is suspended. A fixed one-minute grace period applies before an unavailable alert is sent. This delay is not configurable. When the sensor becomes available again, monitoring resumes and a recovery notification is sent if an outage alert had been issued.
+If the configured power sensor becomes `unknown` or `unavailable`, pump-cycle monitoring is suspended. A fixed one-minute grace period applies before an unavailable alert is sent. This delay is not configurable. The check starts only once Home Assistant has finished starting. When the sensor becomes available again, monitoring resumes and a recovery notification is sent if an outage alert had been issued.
 
 ### Power monitor switched off
 
@@ -28,13 +28,15 @@ A pump drawing 0 W while the monitor is available and switched on is normal and 
 
 A run begins when power rises above the configured running threshold. If continuous runtime reaches **Maximum Run Duration**, a notification is sent once for that run.
 
-If Home Assistant starts while the pump is already running, the actual start time is unknowable. Runtime measurement begins when the integration observes the running pump after startup; the integration does not invent a historical start time.
+If Home Assistant starts while the pump is already running, the actual start time is unknowable. Runtime measurement begins when the integration observes the running pump after startup; the integration does not invent a historical start time, and that partial run is not added to the cycle history.
+
+If the power sensor is unavailable for one minute or less mid-run and the pump is still running when it returns, the run keeps its original start time.
 
 ### High power draw
 
 The integration records average and peak power for each completed cycle. The historical average power baseline uses up to the 20 most recent completed cycles with usable average-power values.
 
-During a run, the integration calculates the average power observed so far. If that average exceeds the historical average by **High Power Threshold (%)**, the high-power condition is raised.
+During a run, the integration calculates the average power observed so far, ignoring readings from the first 5 seconds (motor start-up surge). The recorded cycle average also excludes those readings when later readings exist; the peak includes them. If that average exceeds the historical average by **High Power Threshold (%)**, the high-power condition is raised.
 
 The current run's power buffer retains up to 300 samples. At a typical 10-second reporting interval, this represents approximately 50 minutes of readings.
 
@@ -42,7 +44,7 @@ The current run's power buffer retains up to 300 samples. At a typical 10-second
 
 The integration uses recent completed cycle start times to calculate a historical average cycle interval. The configured **Heavy Usage Window** is converted to an expected number of cycles.
 
-The baseline uses up to the 20 most recent completed cycles and requires at least 10 completed cycles before heavy-cycling evaluation becomes active. If the current number of completed cycles in the rolling window exceeds the historical expectation by **Heavy Cycling Threshold (%)**, the heavy-cycling condition is raised.
+The baseline uses up to 20 completed cycles that started before the current window, and requires at least 10 such cycles before heavy-cycling evaluation becomes active. Excluding the window keeps a burst of cycling from becoming its own baseline. If the current number of completed cycles in the rolling window exceeds the historical expectation by **Heavy Cycling Threshold (%)**, the heavy-cycling condition is raised. One notification is sent per episode; the alert rearms once the condition clears.
 
 ## Historical cycle storage
 
@@ -62,15 +64,27 @@ The **Cycle History** sensor reports the retained cycle count and a compact summ
 
 When a cycle completes, the integration fires the `sump_pump_monitor_cycle_completed` Home Assistant event. Event data includes `pump_id`, `pump_name`, `start`, `end`, `duration`, `average_power`, and `peak_power`. The timestamps are local-time ISO 8601 strings; duration is in seconds and power values are in watts. Automations can listen for this event to process each completed cycle.
 
+## Reviewing cycle history
+
+- **Logbook:** each `sump_pump_monitor_cycle_completed` event carries the pump's `device_id`, so it appears in that device's Logbook with a one-line summary.
+- **Statistics:** Power, Current Run Duration, Last Cycle Duration, Average Cycle Duration, Last Cycle Average Power, Last Cycle Peak Power, Historical Average Power, Cycles — 24 Hours and Runtime — 24 Hours use the `measurement` state class. Total Cycles uses `total_increasing`. Home Assistant keeps long-term statistics for these beyond Recorder retention.
+- **Action:** `sump_pump_monitor.get_cycle_history` returns the stored cycles, oldest first. It accepts these optional fields:
+  - `device_id`: one or more pump devices; all pumps by default.
+  - `start` and `end`: limits on the cycle start time. A time without a time zone is treated as Home Assistant's local time.
+  - `limit`: the most recent N cycles per pump.
+
+  The response is `{"pumps": [{"pump_id", "name", "device_id", "cycles": [{"start", "end", "duration", "average_power", "peak_power"}]}]}`.
+- **Diagnostics:** the integration and device diagnostics downloads include the pump configuration, the current state and the full cycle history.
+
 ## Default settings
 
 - Running power threshold: **50 W**
-- Maximum continuous runtime: **30 seconds**
+- Maximum continuous runtime: **120 seconds**
 - High power threshold: **20%**
 - High-power baseline: **up to 20 recent completed cycles**
 - Heavy usage window: **6 hours**
 - Heavy cycling threshold: **50%**
-- Heavy-cycling baseline: **at least 10 and up to 20 completed cycles**
+- Heavy-cycling baseline: **at least 10 and up to 20 completed cycles from before the usage window**
 - Power-monitor unavailable grace period: **1 minute**
 - Current-run power buffer: **300 samples**
 - History age: **90 days**
@@ -79,6 +93,6 @@ When a cycle completes, the integration fires the `sump_pump_monitor_cycle_compl
 
 ## Notification target
 
-Notifications use a Home Assistant `notify` entity. Notification Group helpers are supported because they are exposed as notify entities.
+Notifications can use a Home Assistant `notify` entity (Notification Group helpers are notify entities) or a notify action such as `notify.mobile_app_<phone>`, which is how Companion App push notifications are delivered. The list offers both; a name can also be typed in.
 
 Use the integration's **Notification settings** option to change the target. Each pump's **Test Notification** button can be used to verify it.

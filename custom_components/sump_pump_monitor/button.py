@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
+from homeassistant.exceptions import HomeAssistantError
 
 from .const import DOMAIN
+from .entity import PumpEntity
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -12,22 +14,17 @@ async def async_setup_entry(hass, entry, async_add_entities):
     )
 
 
-class TestNotificationButton(ButtonEntity):
+class TestNotificationButton(PumpEntity, ButtonEntity):
     """Send a test notification using the configured target."""
 
     _attr_icon = "mdi:bell-check-outline"
-    _attr_should_poll = False
 
     def __init__(self, coordinator):
-        self.coordinator = coordinator
-        self._attr_unique_id = f"{coordinator.pump_id}_test_notification"
-        self._attr_name = "Test Notification"
-        self._attr_device_info = {
-            "identifiers": {(DOMAIN, coordinator.pump_id)},
-            "name": coordinator.name,
-            "manufacturer": "Sump Pump Monitor",
-            "model": "Sump Pump",
-        }
+        super().__init__(coordinator, "test_notification", "Test Notification")
 
     async def async_press(self) -> None:
-        await self.coordinator.async_send_test_notification()
+        if not await self.coordinator.async_send_test_notification():
+            raise HomeAssistantError(
+                "Test notification failed: check the notification target in the "
+                "integration options and the Home Assistant log"
+            )
