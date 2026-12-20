@@ -871,15 +871,3 @@ class PumpCoordinator:
         self.hass.async_create_task(
             async_send_notification(self.hass, target, title, message)
         )
-
-    async def async_send_test_notification(self) -> bool:
-        target = get_notification_target(self.entry)
-        if not target:
-            _LOGGER.warning("No notification target configured for %s", self.name)
-            return False
-        return await async_send_notification(
-            self.hass,
-            target,
-            "Sump Pump Monitor Test",
-            f"Sump Pump Monitor test notification for {self.name}.",
-        )

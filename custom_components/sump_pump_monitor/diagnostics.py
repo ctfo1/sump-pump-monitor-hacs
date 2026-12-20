@@ -42,6 +42,9 @@ async def async_get_config_entry_diagnostics(
 async def async_get_device_diagnostics(
     hass: HomeAssistant, entry: ConfigEntry, device: dr.DeviceEntry
 ) -> dict[str, Any]:
+    if (DOMAIN, entry.entry_id) in device.identifiers:
+        # The integration-wide device: same as the integration's own download.
+        return await async_get_config_entry_diagnostics(hass, entry)
     coordinators = hass.data.get(DOMAIN, {}).get(entry.entry_id, {})
     for domain, pump_id in device.identifiers:
         if domain == DOMAIN and pump_id in coordinators:

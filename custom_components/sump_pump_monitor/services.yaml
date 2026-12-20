@@ -6,6 +6,7 @@ get_cycle_history:
           multiple: true
           filter:
             integration: sump_pump_monitor
+            model: Sump Pump
     start:
       selector:
         datetime:

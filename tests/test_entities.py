@@ -7,6 +7,8 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.sump_pump_monitor.const import CONF_NOTIFICATION_TARGET, DOMAIN
 
+from custom_components.sump_pump_monitor.util import async_send_test_notification
+
 from .conftest import POWER, PUMP_ID, SWITCH, make_entry, setup_entry
 
 W = {"unit_of_measurement": "W", "device_class": "power"}
@@ -105,5 +107,40 @@ async def test_legacy_notification_service_key_ignored(hass):
     data.pop(CONF_NOTIFICATION_TARGET)
     data["notification_service"] = "mobile_app_phone"
     entry = MockConfigEntry(domain=DOMAIN, version=4, data=data)
-    coordinator = await setup_entry(hass, entry)
-    assert not await coordinator.async_send_test_notification()
+    await setup_entry(hass, entry)
+    assert not await async_send_test_notification(hass, entry)
+
+
+async def test_test_notification_on_integration_device(hass):
+    """One Test Notification button, on the integration device, not per pump."""
+    hass.states.async_set(POWER, "0")
+    entry = make_entry(target="notify.phone", with_switch=False)
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    old = registry.async_get_or_create(
+        "button", DOMAIN, f"{PUMP_ID}_test_notification", config_entry=entry
+    )
+    calls = []
+    hass.services.async_register("notify", "phone", lambda call: calls.append(call))
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert registry.async_get(old.entity_id) is None
+    buttons = [
+        e for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if e.domain == "button"
+    ]
+    assert len(buttons) == 1
+    device = dr.async_get(hass).async_get(buttons[0].device_id)
+    assert device.identifiers == {(DOMAIN, entry.entry_id)}
+    assert device.entry_type is dr.DeviceEntryType.SERVICE
+
+    await hass.services.async_call(
+        "button", "press", {"entity_id": buttons[0].entity_id}, blocking=True
+    )
+    assert len(calls) == 1
+
+    # Reloading keeps the integration device (it is not a stale pump).
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert dr.async_get(hass).async_get(device.id) is not None
