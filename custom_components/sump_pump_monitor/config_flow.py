@@ -177,7 +177,7 @@ class SumpPumpMonitorOptionsFlow(config_entries.OptionsFlowWithReload):
     async def async_step_init(self, user_input=None):
         return self.async_show_menu(
             step_id="init",
-            menu_options=["add_pump", "remove_pump", "notification", "history"],
+            menu_options=["add_pump", "rename_pump", "remove_pump", "notification", "history"],
         )
 
     async def async_step_notification(self, user_input=None):
@@ -240,6 +240,29 @@ class SumpPumpMonitorOptionsFlow(config_entries.OptionsFlowWithReload):
             data_schema=self.add_suggested_values_to_schema(
                 _pump_schema(sorted(own_entity_ids(self.hass))), user_input or {}
             ),
+            errors=errors,
+        )
+
+    async def async_step_rename_pump(self, user_input=None):
+        """Rename a pump; its history, settings and entity IDs are kept."""
+        pumps = get_pumps(self.config_entry)
+        if not pumps:
+            return self.async_abort(reason="no_pumps")
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            pump_id = user_input[CONF_PUMP_ID]
+            name = str(user_input.get(CONF_NAME, "")).strip()
+            if pump_id not in pumps:
+                return self.async_abort(reason="pump_not_found")
+            if not name:
+                errors[CONF_NAME] = "name_required"
+            else:
+                pumps[pump_id][CONF_NAME] = name
+                return self.async_create_entry(data=self._save_options(pumps))
+        schema = _pump_choice_schema(pumps).extend({vol.Required(CONF_NAME): str})
+        return self.async_show_form(
+            step_id="rename_pump",
+            data_schema=self.add_suggested_values_to_schema(schema, user_input or {}),
             errors=errors,
         )
 

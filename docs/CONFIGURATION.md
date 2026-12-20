@@ -8,7 +8,7 @@
 4. Optionally select the smart-plug switch used to power the monitor.
 5. Select a notification target if alerts are desired.
 
-Additional pumps can be added from the integration's **Configure** menu. A pump's power sensor, switch and thresholds are changed with the configuration entities on its device. The **Power Sensor** dropdown lists sensors reporting in W or kW; kW values are converted to watts. The **Power Monitor Switch** dropdown lists the switches on the power sensor's device, or all switches if that device has none. Both leave out hidden, configuration, diagnostic and Sump Pump Monitor entities. Changing either reloads the integration.
+Additional pumps can be added from the integration's **Configure** menu, where **Rename pump** also changes a pump's name. Renaming keeps its cycle history, thresholds and entity IDs; the new name is used for the device and in alert messages. If you have renamed the device yourself on its device page, that name stays on the device page. A pump's power sensor, switch and thresholds are changed with the configuration entities on its device. The **Power Sensor** dropdown lists sensors reporting in W or kW; kW values are converted to watts. The **Power Monitor Switch** dropdown lists the switches on the power sensor's device, or all switches if that device has none. Both leave out hidden, configuration, diagnostic and Sump Pump Monitor entities. Changing either reloads the integration.
 
 ## Monitored conditions
 

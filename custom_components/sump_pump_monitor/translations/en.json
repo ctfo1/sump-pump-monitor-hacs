@@ -32,12 +32,14 @@
         "title": "Sump Pump Monitor",
         "menu_options": {
           "add_pump": "Add pump",
+          "rename_pump": "Rename pump",
           "remove_pump": "Remove pump",
           "notification": "Notification settings",
           "history": "Cycle history settings"
         },
         "menu_option_descriptions": {
           "add_pump": "Configure another sump pump.",
+          "rename_pump": "Change a pump's name. Its history and settings are kept.",
           "remove_pump": "Remove a configured pump.",
           "notification": "Choose where alerts are sent.",
           "history": "Set how much completed cycle history is retained."
@@ -54,6 +56,14 @@
         "data_description": {
           "power_sensor": "The sensor that reports the pump's electrical power in watts.",
           "power_switch": "The smart-plug switch entity, if available. This lets the integration tell a switched-off monitor from an unavailable one. Pump thresholds are set on the pump device's configuration entities."
+        }
+      },
+      "rename_pump": {
+        "title": "Rename pump",
+        "description": "The new name is used for the pump device and in alerts. Cycle history, thresholds and entity IDs are kept.",
+        "data": {
+          "pump_id": "Pump",
+          "name": "New name"
         }
       },
       "remove_pump": {

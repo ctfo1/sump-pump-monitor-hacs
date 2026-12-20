@@ -41,7 +41,7 @@ When adding the integration, enter:
 
 Use **Configure** on the integration to:
 
-- **Add pump** or **Remove pump**. Removing a pump also removes its device, entities and stored history.
+- **Add pump**, **Rename pump** or **Remove pump**. Renaming keeps the pump's history, settings and entity IDs; the new name is used for the device and in alerts. Removing a pump also removes its device, entities and stored history.
 - Change the **Notification settings**.
 - Change the **Cycle history settings** (retention).
 
@@ -161,7 +161,7 @@ Choose the view that fits what you want to see:
 ### 0.6.0
 
 - The **Cycle History** sensor has been removed. Use the Logbook, the **Get cycle history** action or diagnostics instead (see [Reviewing cycle history](#reviewing-cycle-history)).
-- **Edit pump** has been removed from the integration options. Change a pump's sensor and switch with the dropdowns on its device.
+- **Edit pump** has been replaced by **Rename pump** in the integration options. Change a pump's sensor and switch with the dropdowns on its device.
 
 ### From 0.4.x
 
