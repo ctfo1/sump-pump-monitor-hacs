@@ -3,12 +3,14 @@ from __future__ import annotations
 from homeassistant.components.select import SelectEntity
 from homeassistant.const import EntityCategory
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import entity_registry as er
 
 from .const import CONF_POWER_SENSOR, CONF_POWER_SWITCH, DOMAIN
 from .entity import PumpEntity
 from .util import own_entity_ids
 
 NO_SWITCH_OPTION = "None — no power monitor switch"
+POWER_UNITS = ("W", "kW")
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -32,33 +34,64 @@ class PumpEntitySelect(PumpEntity, SelectEntity):
         self.key = key
 
     def _candidates(self) -> list[str]:
+        """Entities that make sense for this setting.
+
+        Hidden entities, configuration/diagnostic entities (such as a smart
+        plug's LED or child-lock switches) and this integration's own entities
+        are left out. Power sensors must report in W or kW. Switches are
+        narrowed to the device of the selected power sensor (normally the
+        smart plug itself) when that device has any.
+        """
         hass = self.coordinator.hass
+        registry = er.async_get(hass)
+        own = own_entity_ids(hass)
+
+        def usable(entity_id: str) -> bool:
+            if entity_id in own:
+                return False
+            entry = registry.async_get(entity_id)
+            return entry is None or (
+                entry.hidden_by is None and entry.entity_category is None
+            )
+
         if self.key == CONF_POWER_SENSOR:
             entities = [
-                s.entity_id
-                for s in hass.states.async_all("sensor")
-                if s.attributes.get("device_class") == "power"
-                or s.attributes.get("unit_of_measurement") in ("W", "kW")
+                state.entity_id
+                for state in hass.states.async_all("sensor")
+                if state.attributes.get("unit_of_measurement") in POWER_UNITS
+                and usable(state.entity_id)
             ]
         else:
-            entities = [s.entity_id for s in hass.states.async_all("switch")]
-        # Never offer this integration's own entities: monitoring them would
-        # create a feedback loop (the control switch would toggle itself).
-        own = own_entity_ids(hass)
-        entities = [entity_id for entity_id in entities if entity_id not in own]
+            entities = [
+                state.entity_id
+                for state in hass.states.async_all("switch")
+                if usable(state.entity_id)
+            ]
+            sensor_entry = registry.async_get(self.coordinator.power_sensor)
+            if sensor_entry and sensor_entry.device_id:
+                same_device = [
+                    entity_id
+                    for entity_id in entities
+                    if (entry := registry.async_get(entity_id))
+                    and entry.device_id == sensor_entry.device_id
+                ]
+                if same_device:
+                    entities = same_device
+
+        entities.sort(key=lambda entity_id: self._label(entity_id).casefold())
         current = self.coordinator.data.get(self.key)
         if current and current not in entities:
             entities.insert(0, current)
         return entities
 
+    def _label(self, entity_id: str) -> str:
+        state = self.coordinator.hass.states.get(entity_id)
+        return state.name if state else entity_id
+
     def _choices(self) -> dict[str, str]:
         """Map unique display labels to entity IDs."""
-        hass = self.coordinator.hass
         entities = self._candidates()
-        names = {}
-        for entity_id in entities:
-            state = hass.states.get(entity_id)
-            names[entity_id] = state.name if state else entity_id
+        names = {entity_id: self._label(entity_id) for entity_id in entities}
         counts: dict[str, int] = {}
         for name in names.values():
             counts[name] = counts.get(name, 0) + 1

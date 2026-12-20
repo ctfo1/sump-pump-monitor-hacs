@@ -32,14 +32,12 @@
         "title": "Sump Pump Monitor",
         "menu_options": {
           "add_pump": "Add pump",
-          "edit_pump": "Edit pump",
           "remove_pump": "Remove pump",
           "notification": "Notification settings",
           "history": "Cycle history settings"
         },
         "menu_option_descriptions": {
           "add_pump": "Configure another sump pump.",
-          "edit_pump": "Change an existing pump's settings.",
           "remove_pump": "Remove a configured pump.",
           "notification": "Choose where alerts are sent.",
           "history": "Set how much completed cycle history is retained."
@@ -48,25 +46,6 @@
       "add_pump": {
         "title": "Add pump",
         "description": "Configure a sump pump and its power monitor.",
-        "data": {
-          "name": "Pump name",
-          "power_sensor": "Pump power sensor",
-          "power_switch": "Power monitor switch (optional)"
-        },
-        "data_description": {
-          "power_sensor": "The sensor that reports the pump's electrical power in watts.",
-          "power_switch": "The smart-plug switch entity, if available. This lets the integration tell a switched-off monitor from an unavailable one. Pump thresholds are set on the pump device's configuration entities."
-        }
-      },
-      "edit_pump": {
-        "title": "Edit pump",
-        "data": {
-          "pump_id": "Pump"
-        }
-      },
-      "edit_pump_details": {
-        "title": "Edit pump",
-        "description": "Update this pump's name and monitored entities. Thresholds set on the pump device are kept.",
         "data": {
           "name": "Pump name",
           "power_sensor": "Pump power sensor",
@@ -105,8 +84,7 @@
     "abort": {
       "no_pumps": "No pumps are configured.",
       "last_pump": "At least one pump must remain configured.",
-      "pump_not_found": "The selected pump could not be found.",
-      "edit_failed": "The pump could not be edited."
+      "pump_not_found": "The selected pump could not be found."
     },
     "error": {
       "own_entity": "Choose an entity that is not provided by Sump Pump Monitor itself.",

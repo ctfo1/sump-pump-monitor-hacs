@@ -12,7 +12,6 @@ from .const import (
     CONF_HISTORY_DAYS,
     CONF_MAX_HISTORY_CYCLES,
     CONF_NAME,
-    CONF_NOTIFICATION_SERVICE,
     CONF_NOTIFICATION_TARGET,
     CONF_POWER_SENSOR,
     CONF_POWER_SWITCH,
@@ -161,8 +160,6 @@ class SumpPumpMonitorConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class SumpPumpMonitorOptionsFlow(config_entries.OptionsFlowWithReload):
-    _edit_pump_id: str | None = None
-
     def _save_options(self, pumps: dict | None = None, **overrides) -> dict:
         entry = self.config_entry
         options = dict(entry.options)
@@ -174,14 +171,13 @@ class SumpPumpMonitorOptionsFlow(config_entries.OptionsFlowWithReload):
         options[CONF_MAX_HISTORY_CYCLES] = get_general_option(
             entry, CONF_MAX_HISTORY_CYCLES, DEFAULT_MAX_HISTORY_CYCLES
         )
-        options.pop(CONF_NOTIFICATION_SERVICE, None)
         options.update(overrides)
         return options
 
     async def async_step_init(self, user_input=None):
         return self.async_show_menu(
             step_id="init",
-            menu_options=["add_pump", "edit_pump", "remove_pump", "notification", "history"],
+            menu_options=["add_pump", "remove_pump", "notification", "history"],
         )
 
     async def async_step_notification(self, user_input=None):
@@ -243,39 +239,6 @@ class SumpPumpMonitorOptionsFlow(config_entries.OptionsFlowWithReload):
             step_id="add_pump",
             data_schema=self.add_suggested_values_to_schema(
                 _pump_schema(sorted(own_entity_ids(self.hass))), user_input or {}
-            ),
-            errors=errors,
-        )
-
-    async def async_step_edit_pump(self, user_input=None):
-        pumps = get_pumps(self.config_entry)
-        if not pumps:
-            return self.async_abort(reason="no_pumps")
-        if user_input is None:
-            return self.async_show_form(
-                step_id="edit_pump", data_schema=_pump_choice_schema(pumps)
-            )
-        if user_input[CONF_PUMP_ID] not in pumps:
-            return self.async_abort(reason="pump_not_found")
-        self._edit_pump_id = user_input[CONF_PUMP_ID]
-        return await self.async_step_edit_pump_details()
-
-    async def async_step_edit_pump_details(self, user_input=None):
-        pumps = get_pumps(self.config_entry)
-        pump_id = self._edit_pump_id
-        if pump_id not in pumps:
-            return self.async_abort(reason="edit_failed")
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            errors = _validate_pump(self.hass, user_input)
-            if not errors:
-                pumps[pump_id] = _apply_pump_input(pumps[pump_id], user_input)
-                return self.async_create_entry(data=self._save_options(pumps))
-        return self.async_show_form(
-            step_id="edit_pump_details",
-            data_schema=self.add_suggested_values_to_schema(
-                _pump_schema(sorted(own_entity_ids(self.hass))),
-                user_input or pumps[pump_id],
             ),
             errors=errors,
         )

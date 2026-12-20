@@ -352,9 +352,12 @@ class PumpCoordinator:
         if not state or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
             return None
         try:
-            return float(state.state)
+            value = float(state.state)
         except (TypeError, ValueError):
             return None
+        if state.attributes.get("unit_of_measurement") == "kW":
+            value *= 1000
+        return value
 
     def _switch_on(self) -> bool | None:
         if not self.power_switch:

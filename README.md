@@ -41,11 +41,11 @@ When adding the integration, enter:
 
 Use **Configure** on the integration to:
 
-- **Add pump**, **Edit pump** (name, sensor, switch) or **Remove pump**. Editing keeps the thresholds set on the pump device. Removing a pump also removes its device, entities and stored history.
+- **Add pump** or **Remove pump**. Removing a pump also removes its device, entities and stored history.
 - Change the **Notification settings**.
 - Change the **Cycle history settings** (retention).
 
-Per-pump thresholds are set on the pump device's configuration entities (see below). The integration's own entities can't be chosen as a pump's sensor or switch.
+To change a pump's power sensor, switch or thresholds, use the configuration entities on the pump device (see below). The **Power Sensor** dropdown lists only sensors that report in W or kW. The **Power Monitor Switch** dropdown lists the switches on the same device as the power sensor (normally the smart plug itself), or all switches if that device has none. Both dropdowns leave out hidden entities, configuration and diagnostic entities (such as a plug's LED or child-lock switch) and this integration's own entities.
 
 ## Alerts
 
@@ -84,7 +84,6 @@ Each pump device has the following entities.
 | Cycles — 24 Hours, Runtime — 24 Hours | Completed cycles and total runtime in the last 24 hours. |
 | Total Cycles | Lifetime count of pump starts. |
 | Last Cycle Start, Last Cycle End | Timestamps. |
-| Cycle History | Number of retained cycles, with a summary of the latest cycle as attributes. |
 
 **Binary sensors:** Running, Power Monitor Unavailable, Power Monitor Switched Off, Running Too Long, High Power Draw, Heavy Cycling.
 
@@ -97,7 +96,7 @@ Each pump device has the following entities.
 | High Power Threshold | 20 % |
 | Heavy Usage Window | 6 h |
 | Heavy Cycling Threshold | 50 % |
-| Power Sensor, Power Monitor Switch | chosen at setup |
+| Power Sensor, Power Monitor Switch (dropdowns) | chosen at setup |
 
 **Controls:** Test Notification. **Power Monitor Control** is added only when a switch is configured. It mirrors the configured switch and turns it on or off.
 
@@ -157,7 +156,14 @@ Choose the view that fits what you want to see:
 - If the power sensor drops out for one minute or less mid-run and the pump is still running afterwards, the run continues from its original start time. This means a stuck pump behind a flaky sensor still reaches the runtime limit. After a longer outage, timing restarts and the run is not recorded as a cycle.
 - Up to 300 power readings are kept for the current run. That is about 50 minutes at one reading every 10 seconds.
 
-## Upgrading from 0.4.x
+## Upgrade notes
+
+### 0.6.0
+
+- The **Cycle History** sensor has been removed. Use the Logbook, the **Get cycle history** action or diagnostics instead (see [Reviewing cycle history](#reviewing-cycle-history)).
+- **Edit pump** has been removed from the integration options. Change a pump's sensor and switch with the dropdowns on its device.
+
+### From 0.4.x
 
 - Existing configuration entries, including ones from the earliest releases, are migrated automatically.
 - The default **Maximum Run Duration** is now 120 s (it was 30 s). Pumps that never had it changed use the new default.

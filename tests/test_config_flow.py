@@ -5,17 +5,15 @@ from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType
 
 from custom_components.sump_pump_monitor.const import (
-    CONF_MAX_RUN_SECONDS,
     CONF_NAME,
     CONF_NOTIFICATION_TARGET,
     CONF_POWER_SENSOR,
     CONF_POWER_SWITCH,
-    CONF_PUMP_ID,
     CONF_PUMPS,
     DOMAIN,
 )
 
-from .conftest import PUMP_ID, POWER, SWITCH, make_entry, setup_entry
+from .conftest import POWER, SWITCH, make_entry, setup_entry
 
 
 async def test_user_flow_without_optional_fields(hass):
@@ -51,33 +49,15 @@ async def test_user_flow_accepts_legacy_notify_service(hass):
     assert result["data"][CONF_NOTIFICATION_TARGET] == "notify.mobile_app_phone"
 
 
-async def test_edit_pump_keeps_device_thresholds(hass):
+async def test_options_menu_has_no_edit_step(hass):
+    """Pump entities are changed with the device's dropdowns instead."""
     hass.states.async_set(POWER, "0")
     hass.states.async_set(SWITCH, "on")
-    hass.states.async_set("sensor.other_power", "0", {"device_class": "power"})
-    entry = make_entry(**{CONF_MAX_RUN_SECONDS: 300.0})
+    entry = make_entry()
     await setup_entry(hass, entry)
-
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.MENU
-    assert "edit_pump" in result["menu_options"]
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {"next_step_id": "edit_pump"}
-    )
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_PUMP_ID: PUMP_ID}
-    )
-    assert result["step_id"] == "edit_pump_details"
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {CONF_NAME: "Renamed", CONF_POWER_SENSOR: "sensor.other_power"},
-    )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    pump = entry.options[CONF_PUMPS][PUMP_ID]
-    assert pump[CONF_NAME] == "Renamed"
-    assert pump[CONF_POWER_SENSOR] == "sensor.other_power"
-    assert pump[CONF_MAX_RUN_SECONDS] == 300.0
-    assert CONF_POWER_SWITCH not in pump
+    assert result["menu_options"] == ["add_pump", "remove_pump", "notification", "history"]
 
 
 async def test_cannot_select_own_entity(hass):

@@ -4,7 +4,11 @@ import logging
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import config_validation as cv, device_registry as dr
+from homeassistant.helpers import (
+    config_validation as cv,
+    device_registry as dr,
+    entity_registry as er,
+)
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN, PLATFORMS, STORAGE_KEY, STORAGE_VERSION
@@ -81,9 +85,22 @@ async def _async_remove_stale_pumps(
             await _pump_store(hass, entry.entry_id, pump_id).async_remove()
 
 
+# Unique-ID suffixes of entities that earlier releases created and this one
+# no longer does; their registry entries are removed on setup.
+RETIRED_ENTITY_SUFFIXES = ("_cycle_history",)
+
+
+def _remove_retired_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    registry = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity.unique_id.endswith(RETIRED_ENTITY_SUFFIXES):
+            registry.async_remove(entity.entity_id)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     pumps = get_pumps(entry)
     await _async_remove_stale_pumps(hass, entry, set(pumps))
+    _remove_retired_entities(hass, entry)
 
     coordinators: dict[str, PumpCoordinator] = {}
     try:

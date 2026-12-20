@@ -13,7 +13,6 @@ from homeassistant.helpers import entity_registry as er
 from .const import (
     CONF_HISTORY_DAYS,
     CONF_MAX_HISTORY_CYCLES,
-    CONF_NOTIFICATION_SERVICE,
     CONF_NOTIFICATION_TARGET,
     CONF_POWER_SENSOR,
     CONF_PUMPS,
@@ -39,13 +38,10 @@ def get_pumps(entry: ConfigEntry) -> dict[str, dict]:
 
 
 def get_notification_target(entry: ConfigEntry) -> str:
-    """Return the configured notification target, honouring legacy keys."""
+    """Return the configured notification target."""
     for source in (entry.options, entry.data):
         if CONF_NOTIFICATION_TARGET in source:
             return str(source.get(CONF_NOTIFICATION_TARGET) or "").strip()
-    for source in (entry.options, entry.data):
-        if source.get(CONF_NOTIFICATION_SERVICE):
-            return str(source[CONF_NOTIFICATION_SERVICE]).strip()
     return ""
 
 
@@ -156,6 +152,10 @@ def _clean_pump(pump: dict) -> dict:
     return cleaned
 
 
+# Key used by config-entry versions 1-3; only read when migrating them.
+_LEGACY_NOTIFICATION_SERVICE = "notification_service"
+
+
 def migrate_entry_data(
     data: dict[str, Any], options: dict[str, Any]
 ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -167,7 +167,7 @@ def migrate_entry_data(
     if CONF_PUMPS not in data and CONF_POWER_SENSOR in data:
         data = {
             CONF_PUMPS: {uuid.uuid4().hex: dict(data)},
-            CONF_NOTIFICATION_SERVICE: data.get(CONF_NOTIFICATION_SERVICE, ""),
+            _LEGACY_NOTIFICATION_SERVICE: data.get(_LEGACY_NOTIFICATION_SERVICE, ""),
         }
     if options and CONF_PUMPS not in options and CONF_POWER_SENSOR in options:
         options = {}
@@ -177,8 +177,8 @@ def migrate_entry_data(
         if source.get(CONF_NOTIFICATION_TARGET):
             target = source[CONF_NOTIFICATION_TARGET]
             break
-        if source.get(CONF_NOTIFICATION_SERVICE):
-            target = source[CONF_NOTIFICATION_SERVICE]
+        if source.get(_LEGACY_NOTIFICATION_SERVICE):
+            target = source[_LEGACY_NOTIFICATION_SERVICE]
             break
 
     for source in (data, options):
@@ -188,13 +188,13 @@ def migrate_entry_data(
         cleaned = {}
         for pump_id, pump in pumps.items():
             # Version 2 kept the notification service on each pump.
-            if not target and pump.get(CONF_NOTIFICATION_SERVICE):
-                target = pump[CONF_NOTIFICATION_SERVICE]
+            if not target and pump.get(_LEGACY_NOTIFICATION_SERVICE):
+                target = pump[_LEGACY_NOTIFICATION_SERVICE]
             cleaned[pump_id] = _clean_pump(pump)
         source[CONF_PUMPS] = cleaned
 
     for source in (data, options):
-        source.pop(CONF_NOTIFICATION_SERVICE, None)
+        source.pop(_LEGACY_NOTIFICATION_SERVICE, None)
 
     data[CONF_NOTIFICATION_TARGET] = normalize_notify_target(target)
     data.setdefault(CONF_HISTORY_DAYS, DEFAULT_HISTORY_DAYS)
