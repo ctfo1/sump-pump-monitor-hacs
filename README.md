@@ -66,7 +66,7 @@ The notification target can be either:
 - a **notify entity**, including **Notification Group** helpers, or
 - a **notify action** such as `notify.mobile_app_yourphone`, which is how Home Assistant Companion App push notifications are sent.
 
-The picker lists both kinds, and you can also type a name. Leave it empty to disable notifications. To check the target, press **Test Notification** on the **Sump Pump Monitor** device, which is listed on the integration's page alongside the pumps.
+The picker lists both kinds, and you can also type a name. Leave it empty to disable notifications. To check the target, open the integration's **Configure** menu and choose **Send test notification**.
 
 ## Entities
 
@@ -160,7 +160,7 @@ Choose the view that fits what you want to see:
 
 ### 0.6.1
 
-- **Test Notification** has moved from each pump to a single **Sump Pump Monitor** device on the integration's page, because the notification target is shared by all pumps. The old per-pump buttons are removed automatically; update any automation or dashboard that pressed one.
+- The per-pump **Test Notification** buttons have been removed, because the notification target is shared by all pumps. Use **Send test notification** in the integration's **Configure** menu instead. Update any automation or dashboard that pressed one of the buttons.
 
 ### 0.6.0
 

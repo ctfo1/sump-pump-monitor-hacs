@@ -111,8 +111,9 @@ async def test_legacy_notification_service_key_ignored(hass):
     assert not await async_send_test_notification(hass, entry)
 
 
-async def test_test_notification_on_integration_device(hass):
-    """One Test Notification button, on the integration device, not per pump."""
+
+async def test_test_notification_is_an_integration_option(hass):
+    """No per-pump button; the Configure menu sends the test instead."""
     hass.states.async_set(POWER, "0")
     entry = make_entry(target="notify.phone", with_switch=False)
     entry.add_to_hass(hass)
@@ -126,21 +127,30 @@ async def test_test_notification_on_integration_device(hass):
     await hass.async_block_till_done()
 
     assert registry.async_get(old.entity_id) is None
-    buttons = [
+    assert not [
         e for e in er.async_entries_for_config_entry(registry, entry.entry_id)
         if e.domain == "button"
     ]
-    assert len(buttons) == 1
-    device = dr.async_get(hass).async_get(buttons[0].device_id)
-    assert device.identifiers == {(DOMAIN, entry.entry_id)}
-    assert device.entry_type is dr.DeviceEntryType.SERVICE
 
-    await hass.services.async_call(
-        "button", "press", {"entity_id": buttons[0].entity_id}, blocking=True
+    options_before = dict(entry.options)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert "test_notification" in result["menu_options"]
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "test_notification"}
     )
-    assert len(calls) == 1
-
-    # Reloading keeps the integration device (it is not a stale pump).
-    assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert dr.async_get(hass).async_get(device.id) is not None
+    assert result["type"] == "abort"
+    assert result["reason"] == "test_notification_sent"
+    assert len(calls) == 1
+    assert dict(entry.options) == options_before
+
+
+async def test_test_notification_option_without_target(hass):
+    hass.states.async_set(POWER, "0")
+    entry = make_entry(with_switch=False)
+    await setup_entry(hass, entry)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"next_step_id": "test_notification"}
+    )
+    assert result["reason"] == "test_notification_failed"

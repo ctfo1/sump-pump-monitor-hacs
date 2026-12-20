@@ -2,22 +2,11 @@
 from __future__ import annotations
 
 from homeassistant.core import callback
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import Entity
 
-from .const import DOMAIN, MANUFACTURER, MODEL, NAME
+from .const import DOMAIN, MANUFACTURER, MODEL
 from .coordinator import PumpCoordinator
-
-
-def hub_device_info(entry: ConfigEntry) -> DeviceInfo:
-    """The integration-wide device that holds settings shared by all pumps."""
-    return DeviceInfo(
-        identifiers={(DOMAIN, entry.entry_id)},
-        name=NAME,
-        manufacturer=MANUFACTURER,
-        entry_type=DeviceEntryType.SERVICE,
-    )
 
 
 class PumpEntity(Entity):

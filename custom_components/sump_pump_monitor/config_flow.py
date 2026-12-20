@@ -22,6 +22,7 @@ from .const import (
     DOMAIN,
 )
 from .util import (
+    async_send_test_notification,
     get_general_option,
     get_notification_target,
     get_pumps,
@@ -177,8 +178,21 @@ class SumpPumpMonitorOptionsFlow(config_entries.OptionsFlowWithReload):
     async def async_step_init(self, user_input=None):
         return self.async_show_menu(
             step_id="init",
-            menu_options=["add_pump", "rename_pump", "remove_pump", "notification", "history"],
+            menu_options=[
+                "add_pump",
+                "rename_pump",
+                "remove_pump",
+                "notification",
+                "test_notification",
+                "history",
+            ],
         )
+
+    async def async_step_test_notification(self, user_input=None):
+        """Send a test message to the saved target; nothing is changed."""
+        if await async_send_test_notification(self.hass, self.config_entry):
+            return self.async_abort(reason="test_notification_sent")
+        return self.async_abort(reason="test_notification_failed")
 
     async def async_step_notification(self, user_input=None):
         if user_input is not None:
