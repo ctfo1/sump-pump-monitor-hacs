@@ -11,7 +11,6 @@ from homeassistant.const import UnitOfPower, UnitOfTime
 
 from .const import DOMAIN
 from .entity import PumpEntity
-from .util import format_cycle
 
 M = SensorStateClass.MEASUREMENT
 
@@ -49,7 +48,6 @@ async def async_setup_entry(hass, entry, async_add_entities):
     entities = []
     for coordinator in coordinators.values():
         entities.extend(PumpSensor(coordinator, *definition) for definition in SENSORS)
-        entities.append(PumpCycleHistorySensor(coordinator))
     async_add_entities(entities)
 
 
@@ -84,51 +82,3 @@ class PumpSensor(PumpEntity, SensorEntity):
         if isinstance(value, datetime):
             return value
         return None
-
-
-class PumpCycleHistorySensor(PumpEntity, SensorEntity):
-    """Summary of retained cycle history.
-
-    The complete history is intentionally kept in the coordinator's persistent
-    storage rather than exposed as a large sensor state/attribute. A completed
-    cycle is also emitted as a Home Assistant event by the coordinator.
-    """
-
-    _attr_icon = "mdi:history"
-
-    def __init__(self, coordinator):
-        super().__init__(coordinator, "cycle_history", "Cycle History")
-
-    @property
-    def native_value(self):
-        """Number of cycles currently retained by the integration."""
-        return len(self.coordinator.history)
-
-    @property
-    def extra_state_attributes(self):
-        """Expose only a compact latest-cycle summary.
-
-        The full retained history is intentionally not duplicated into entity
-        attributes. It remains in persistent integration storage and each new
-        cycle is emitted as EVENT_CYCLE_COMPLETED.
-        """
-        history = self.coordinator.history
-        latest = history[-1] if history else None
-        if not latest:
-            return {
-                "retained_cycles": 0,
-                "history_days": self.coordinator.history_days,
-                "max_history_cycles": self.coordinator.max_history_cycles,
-            }
-
-        cycle = format_cycle(latest)
-        return {
-            "retained_cycles": len(history),
-            "history_days": self.coordinator.history_days,
-            "max_history_cycles": self.coordinator.max_history_cycles,
-            "last_cycle_start": cycle["start"],
-            "last_cycle_end": cycle["end"],
-            "last_cycle_duration": cycle["duration"],
-            "last_cycle_average_power": cycle["average_power"],
-            "last_cycle_peak_power": cycle["peak_power"],
-        }

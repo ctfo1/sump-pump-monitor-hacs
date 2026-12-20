@@ -8,7 +8,7 @@
 4. Optionally select the smart-plug switch used to power the monitor.
 5. Select a notification target if alerts are desired.
 
-Additional pumps can be added from the integration's **Configure** menu. Use **Edit pump** there to rename a pump or change its sensor or switch; thresholds set on the device are kept. Pump thresholds and entity selections can also be adjusted from the pump device's configuration entities. The integration's own entities cannot be chosen as a pump's sensor or switch.
+Additional pumps can be added from the integration's **Configure** menu, where **Rename pump** also changes a pump's name. Renaming keeps its cycle history, thresholds and entity IDs; the new name is used for the device and in alert messages. If you have renamed the device yourself on its device page, that name stays on the device page. A pump's power sensor, switch and thresholds are changed with the configuration entities on its device. The **Power Sensor** dropdown lists sensors reporting in W or kW; kW values are converted to watts. The **Power Monitor Switch** dropdown lists the switches on the power sensor's device, or all switches if that device has none. Both leave out hidden, configuration, diagnostic and Sump Pump Monitor entities. Changing either reloads the integration.
 
 ## Monitored conditions
 
@@ -60,7 +60,7 @@ Default retention is **90 days** and **2,000 cycles per pump**. Both limits are 
 
 History is stored in Home Assistant's integration storage and survives Home Assistant restarts. It is separate from Recorder retention.
 
-The **Cycle History** sensor reports the retained cycle count and a compact summary of the latest cycle; it does not expose the full retained history as entity attributes.
+The full history can be viewed with the `sump_pump_monitor.get_cycle_history` action or downloaded from diagnostics (see [Reviewing cycle history](#reviewing-cycle-history)).
 
 When a cycle completes, the integration fires the `sump_pump_monitor_cycle_completed` Home Assistant event. Event data includes `pump_id`, `pump_name`, `start`, `end`, `duration`, `average_power`, and `peak_power`. The timestamps are local-time ISO 8601 strings; duration is in seconds and power values are in watts. Automations can listen for this event to process each completed cycle.
 

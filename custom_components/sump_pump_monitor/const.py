@@ -12,8 +12,6 @@ CONF_POWER_SENSOR = "power_sensor"
 CONF_POWER_SWITCH = "power_switch"
 CONF_RUNNING_WATTS = "running_watts"
 CONF_NOTIFICATION_TARGET = "notification_target"
-# Legacy key retained for migration from v0.2.x.
-CONF_NOTIFICATION_SERVICE = "notification_service"
 CONF_MAX_RUN_SECONDS = "max_run_seconds"
 CONF_HIGH_POWER_PERCENT = "high_power_percent"
 CONF_USAGE_WINDOW_HOURS = "usage_window_hours"
