@@ -20,7 +20,6 @@ from .util import get_pumps, migrate_entry_data
 # Home Assistant may otherwise import platform modules from the event loop during
 # config-entry forwarding, which can trigger blocking import warnings on newer HA/Python versions.
 from . import binary_sensor as _binary_sensor  # noqa: F401
-from . import button as _button  # noqa: F401
 from . import number as _number  # noqa: F401
 from . import select as _select  # noqa: F401
 from . import sensor as _sensor  # noqa: F401
@@ -86,8 +85,9 @@ async def _async_remove_stale_pumps(
 
 
 # Unique-ID suffixes of entities that earlier releases created and this one
-# no longer does; their registry entries are removed on setup.
-RETIRED_ENTITY_SUFFIXES = ("_cycle_history",)
+# no longer does; their registry entries are removed on setup. The per-pump
+# Test Notification button became an integration option in 0.6.1.
+RETIRED_ENTITY_SUFFIXES = ("_cycle_history", "_test_notification")
 
 
 def _remove_retired_entities(hass: HomeAssistant, entry: ConfigEntry) -> None:

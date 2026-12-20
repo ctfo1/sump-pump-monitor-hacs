@@ -66,7 +66,7 @@ The notification target can be either:
 - a **notify entity**, including **Notification Group** helpers, or
 - a **notify action** such as `notify.mobile_app_yourphone`, which is how Home Assistant Companion App push notifications are sent.
 
-The picker lists both kinds, and you can also type a name. Leave it empty to disable notifications. Each pump has a **Test Notification** button to check the target.
+The picker lists both kinds, and you can also type a name. Leave it empty to disable notifications. To check the target, open the integration's **Configure** menu and choose **Send test notification**.
 
 ## Entities
 
@@ -98,7 +98,7 @@ Each pump device has the following entities.
 | Heavy Cycling Threshold | 50 % |
 | Power Sensor, Power Monitor Switch (dropdowns) | chosen at setup |
 
-**Controls:** Test Notification. **Power Monitor Control** is added only when a switch is configured. It mirrors the configured switch and turns it on or off.
+**Controls:** **Power Monitor Control** is added only when a switch is configured. It mirrors the configured switch and turns it on or off.
 
 ## Cycle history and events
 
@@ -157,6 +157,10 @@ Choose the view that fits what you want to see:
 - Up to 300 power readings are kept for the current run. That is about 50 minutes at one reading every 10 seconds.
 
 ## Upgrade notes
+
+### 0.6.1
+
+- The per-pump **Test Notification** buttons have been removed, because the notification target is shared by all pumps. Use **Send test notification** in the integration's **Configure** menu instead. Update any automation or dashboard that pressed one of the buttons.
 
 ### 0.6.0
 

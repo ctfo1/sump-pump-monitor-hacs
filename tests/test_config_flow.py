@@ -62,7 +62,8 @@ async def test_options_menu(hass):
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.MENU
     assert result["menu_options"] == [
-        "add_pump", "rename_pump", "remove_pump", "notification", "history"
+        "add_pump", "rename_pump", "remove_pump", "notification",
+        "test_notification", "history",
     ]
 
 

@@ -55,4 +55,4 @@ REFRESH_INTERVAL_SECONDS = 15
 
 EVENT_CYCLE_COMPLETED = "sump_pump_monitor_cycle_completed"
 
-PLATFORMS = ["sensor", "binary_sensor", "number", "select", "button", "switch"]
+PLATFORMS = ["sensor", "binary_sensor", "number", "select", "switch"]
