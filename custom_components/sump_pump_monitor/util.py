@@ -202,3 +202,17 @@ def migrate_entry_data(
     if options:
         options[CONF_NOTIFICATION_TARGET] = data[CONF_NOTIFICATION_TARGET]
     return data, options
+
+
+async def async_send_test_notification(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Send a test message to the integration-wide notification target."""
+    target = get_notification_target(entry)
+    if not target:
+        _LOGGER.warning("No Sump Pump Monitor notification target is configured")
+        return False
+    return await async_send_notification(
+        hass,
+        target,
+        "Sump Pump Monitor Test",
+        "Sump Pump Monitor test notification.",
+    )

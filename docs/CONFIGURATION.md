@@ -95,4 +95,4 @@ When a cycle completes, the integration fires the `sump_pump_monitor_cycle_compl
 
 Notifications can use a Home Assistant `notify` entity (Notification Group helpers are notify entities) or a notify action such as `notify.mobile_app_<phone>`, which is how Companion App push notifications are delivered. The list offers both; a name can also be typed in.
 
-Use the integration's **Notification settings** option to change the target. Each pump's **Test Notification** button can be used to verify it.
+Use the integration's **Notification settings** option to change the target. Choose **Send test notification** in the same menu to verify it.
